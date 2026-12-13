@@ -64,7 +64,13 @@
   .ver, small { color: var(--text-3); font-size: 11px; font-weight: 500; }
   small { margin: 0 14px; }
   .art { flex: 1; min-height: 0; margin: 0 -16px; display: flex; align-items: end; overflow: hidden; pointer-events: none; }
-  .art img { width: 100%; max-height: 100%; object-fit: cover; opacity: .82; mask-image: linear-gradient(transparent, #000 21%, #000 79%, transparent); }
+  .art img {
+    width: 100%;
+    max-height: 100%;
+    object-fit: cover;
+    object-position: center 56%;
+    mask-image: linear-gradient(transparent, #000 38%, #000 72%, transparent);
+  }
   .foot { margin: 0 -16px; border-top: 1px solid var(--divider); padding: 12px 16px 19px; }
   @media (max-width: 1100px) {
     nav { width: 198px; padding: 0 12px; }
