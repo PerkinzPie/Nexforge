@@ -2,6 +2,12 @@
 
 Notable changes to Nexforge, newest first. Nexforge is in 0.x: a release that changes how something works bumps the middle number, anything else bumps the last.
 
+## 0.1.3 (2026-12-13)
+
+### Fixes
+
+- The sidebar shows a quieter view of the Dark Portal at dusk, and the hammer icon carries the Nexabyte emblem.
+
 ## 0.1.2 (2026-12-13)
 
 ### Features
