@@ -54,6 +54,48 @@ fn swap_dir(addons: &Path, op: &str) -> PathBuf {
         .join(op)
 }
 
+/// Where a disabled addon's folders wait: beside AddOns (so moving them is
+/// a rename and the game does not load them), one folder per addon so two
+/// disabled addons may ship folders of the same name.
+fn disabled_dir(addons: &Path, id: &str) -> PathBuf {
+    addons
+        .parent()
+        .unwrap_or(addons)
+        .join("AddOns-Disabled")
+        .join(sanitize(id))
+}
+
+/// Remove a disabled addon's holding folder, and `AddOns-Disabled` itself,
+/// once they are empty.
+fn tidy_disabled(home: &Path) {
+    let _ = std::fs::remove_dir(home);
+    if let Some(parent) = home.parent() {
+        let _ = std::fs::remove_dir(parent);
+    }
+}
+
+fn in_use(what: &'static str, path: PathBuf, e: std::io::Error) -> Error {
+    Error::io(
+        what,
+        path,
+        std::io::Error::new(
+            e.kind(),
+            format!("{e}. If the game is running, close it and try again"),
+        ),
+    )
+}
+
+/// The folder an addon's folders are in right now: AddOns, or its holding
+/// folder while it is disabled.
+pub fn addon_home(installation: &Installation, entry: &AddonEntry) -> PathBuf {
+    let addons = installation.addons_dir();
+    if entry.disabled {
+        disabled_dir(&addons, &entry.id)
+    } else {
+        addons
+    }
+}
+
 fn link_error(f: &str) -> Error {
     Error::Other(format!(
         "{f} links to another folder. Nexforge won't change it."
@@ -215,6 +257,10 @@ impl Engine {
         }
 
         let old = t.state.get(&entry.id).cloned();
+        // Its folders are not in AddOns: installing over it would leave two copies.
+        if old.as_ref().is_some_and(|o| o.disabled) {
+            return Err(Error::Disabled(entry.name));
+        }
         let mut old_folders: Vec<String> =
             old.as_ref().map(|o| o.folders.clone()).unwrap_or_default();
         for f in &absorbed {
@@ -303,6 +349,7 @@ impl Engine {
         entry.installed_version = version.to_string();
         entry.installed_at = Some(Utc::now());
         entry.folders = order_folders(new_folders.clone(), &entry.name);
+        entry.disabled = false;
         if let Some(o) = &old {
             entry.pinned = o.pinned;
             if entry.ids.is_empty() {
@@ -313,7 +360,11 @@ impl Engine {
             Some(slot) => *slot = entry.clone(),
             None => next.addons.push(entry.clone()),
         }
-        for other in next.addons.iter_mut().filter(|a| !a.is_managed()) {
+        for other in next
+            .addons
+            .iter_mut()
+            .filter(|a| !a.is_managed() && !a.disabled)
+        {
             other
                 .folders
                 .retain(|f| !absorbed.iter().any(|x| x.eq_ignore_ascii_case(f)));
@@ -340,6 +391,7 @@ impl Engine {
                 installed_at: None,
                 folders: vec![f.clone()],
                 pinned: false,
+                disabled: false,
                 skipped_version: String::new(),
                 channel: crate::sources::Channel::Stable,
                 author: toc.as_ref().and_then(|x| x.toc.author.clone()),
@@ -400,14 +452,7 @@ impl Engine {
                 .and_then(|_| std::fs::rename(addons.join(f), old_aside.join(f)))
             {
                 restore(&moved_old, &placed);
-                return Err(Error::io(
-                    "move aside",
-                    addons.join(f),
-                    std::io::Error::new(
-                        e.kind(),
-                        format!("{e}. If the game is running, close it and try again"),
-                    ),
-                ));
+                return Err(in_use("move aside", addons.join(f), e));
             }
             moved_old.push(f);
         }
@@ -644,19 +689,25 @@ impl Engine {
             .cloned()
             .ok_or_else(|| Error::UnknownAddon(id.into()))?;
         let addons = t.addons_dir();
+        self.recover_dir(&addons);
+        // A disabled addon's folders are in its holding folder, not AddOns.
+        let home = if entry.disabled {
+            disabled_dir(&addons, &entry.id)
+        } else {
+            addons.clone()
+        };
         let present: Vec<String> = entry
             .folders
             .iter()
-            .filter(|f| addons.join(f).is_dir())
+            .filter(|f| home.join(f).is_dir())
             .cloned()
             .collect();
-        self.recover_dir(&addons);
-        if let Some(f) = present.iter().find(|f| archive::is_link(&addons.join(f))) {
+        if let Some(f) = present.iter().find(|f| archive::is_link(&home.join(f))) {
             return Err(link_error(f));
         }
         let bdir = self.backup_dir(t, &entry.id);
         if !present.is_empty() {
-            self.ensure_backup(&bdir, &addons, &entry.installed_version, &present, None)?;
+            self.ensure_backup(&bdir, &home, &entry.installed_version, &present, None)?;
         }
         // Move every folder aside first: if one is locked (the game is
         // running), the ones already moved go back and nothing changes.
@@ -666,23 +717,16 @@ impl Engine {
         let mut moved: Vec<&String> = Vec::new();
         let undo = |moved: &[&String]| {
             for f in moved {
-                let _ = std::fs::rename(aside.join(f), addons.join(f));
+                let _ = std::fs::rename(aside.join(f), home.join(f));
             }
             let _ = std::fs::remove_dir_all(&swap);
         };
         for f in &present {
             if let Err(e) = std::fs::create_dir_all(&aside)
-                .and_then(|_| std::fs::rename(addons.join(f), aside.join(f)))
+                .and_then(|_| std::fs::rename(home.join(f), aside.join(f)))
             {
                 undo(&moved);
-                return Err(Error::io(
-                    "remove",
-                    addons.join(f),
-                    std::io::Error::new(
-                        e.kind(),
-                        format!("{e}. If the game is running, close it and try again"),
-                    ),
-                ));
+                return Err(in_use("remove", home.join(f), e));
             }
             moved.push(f);
         }
@@ -708,6 +752,9 @@ impl Engine {
         let _ = std::fs::remove_dir_all(&swap);
         if let Some(parent) = swap.parent() {
             let _ = std::fs::remove_dir(parent); // only if empty
+        }
+        if entry.disabled {
+            tidy_disabled(&home);
         }
         // A removed addon keeps only the copy that puts it back.
         let mut idx = Self::read_index(&bdir);
@@ -749,6 +796,7 @@ impl Engine {
             .find(|k| k.version == entry.installed_version)
             .ok_or_else(|| Error::NoBackup(entry.name.clone()))?;
         let (pinned, skipped) = (entry.pinned, entry.skipped_version.clone());
+        let was_disabled = entry.disabled;
         let mut back = self.apply_archive(t, entry, &bdir.join(&kept.file), &kept.version)?;
         back.pinned = pinned;
         back.skipped_version = skipped;
@@ -758,7 +806,133 @@ impl Engine {
         }
         t.state.save(t.state_path)?;
         let _ = std::fs::remove_file(&p);
+        if was_disabled {
+            back = self.disable(t, &back.id)?;
+        }
         Ok(back)
+    }
+
+    /// Turn an addon off without removing it: its folders move out of AddOns
+    /// to `Interface/AddOns-Disabled/<id>`, where the game does not load
+    /// them. Nothing is deleted; [`Engine::enable`] moves them back.
+    pub fn disable(&self, t: &mut Target<'_>, id: &str) -> Result<AddonEntry> {
+        let mut entry = t
+            .state
+            .get(id)
+            .cloned()
+            .ok_or_else(|| Error::UnknownAddon(id.into()))?;
+        if entry.disabled {
+            return Ok(entry);
+        }
+        let addons = t.addons_dir();
+        self.recover_dir(&addons);
+        let present: Vec<String> = entry
+            .folders
+            .iter()
+            .filter(|f| addons.join(f).is_dir())
+            .cloned()
+            .collect();
+        if present.is_empty() {
+            return Err(Error::Other(format!(
+                "{} has no folders in AddOns to disable.",
+                entry.name
+            )));
+        }
+        if let Some(f) = present.iter().find(|f| archive::is_link(&addons.join(f))) {
+            return Err(link_error(f));
+        }
+        let home = disabled_dir(&addons, &entry.id);
+        if let Some(f) = present.iter().find(|f| home.join(f).exists()) {
+            return Err(Error::Other(format!(
+                "{} already exists. Move it somewhere else, then try again.",
+                home.join(f).display()
+            )));
+        }
+        // The list first: if this stops half-way, the addon reads as
+        // disabled and Enable puts back whatever had moved.
+        let before = t.state.clone();
+        entry.disabled = true;
+        *t.state.require_mut(id)? = entry.clone();
+        if let Err(e) = t.state.save(t.state_path) {
+            *t.state = before;
+            return Err(e);
+        }
+        let mut moved: Vec<&String> = Vec::new();
+        for f in &present {
+            if let Err(e) = std::fs::create_dir_all(&home)
+                .and_then(|_| std::fs::rename(addons.join(f), home.join(f)))
+            {
+                // One is locked (the game is running): the rest go back.
+                for m in &moved {
+                    let _ = std::fs::rename(home.join(m), addons.join(m));
+                }
+                tidy_disabled(&home);
+                *t.state = before;
+                let _ = t.state.save(t.state_path);
+                return Err(in_use("disable", addons.join(f), e));
+            }
+            moved.push(f);
+        }
+        Ok(entry)
+    }
+
+    /// Undo [`Engine::disable`]: move the addon's folders back into AddOns.
+    pub fn enable(&self, t: &mut Target<'_>, id: &str) -> Result<AddonEntry> {
+        let mut entry = t
+            .state
+            .get(id)
+            .cloned()
+            .ok_or_else(|| Error::UnknownAddon(id.into()))?;
+        if !entry.disabled {
+            return Ok(entry);
+        }
+        let addons = t.addons_dir();
+        self.recover_dir(&addons);
+        let home = disabled_dir(&addons, &entry.id);
+        // Folders already back in AddOns (an interrupted disable) stay put.
+        let waiting: Vec<String> = entry
+            .folders
+            .iter()
+            .filter(|f| home.join(f).is_dir())
+            .cloned()
+            .collect();
+        // Another addon may have taken a folder name meanwhile.
+        for f in &waiting {
+            if addons.join(f).exists() {
+                return Err(match t.state.owner_of(f) {
+                    Some(o) => Error::Other(format!(
+                        "{} uses the {f} folder too. Disable or remove {} first.",
+                        o.name, o.name
+                    )),
+                    None => Error::Other(format!(
+                        "A {f} folder is already in AddOns. Move it out, then try again."
+                    )),
+                });
+            }
+        }
+        let back = |moved: &[&String]| {
+            for m in moved {
+                let _ = std::fs::rename(addons.join(m), home.join(m));
+            }
+        };
+        let mut moved: Vec<&String> = Vec::new();
+        for f in &waiting {
+            if let Err(e) = std::fs::rename(home.join(f), addons.join(f)) {
+                back(&moved);
+                return Err(Error::io("enable", home.join(f), e));
+            }
+            moved.push(f);
+        }
+        let before = t.state.clone();
+        entry.disabled = false;
+        *t.state.require_mut(id)? = entry.clone();
+        if let Err(e) = t.state.save(t.state_path) {
+            *t.state = before;
+            back(&moved);
+            return Err(e);
+        }
+        tidy_disabled(&home);
+        Ok(entry)
     }
 }
 
@@ -870,6 +1044,7 @@ mod tests {
             installed_at: None,
             folders: vec![],
             pinned: false,
+            disabled: false,
             skipped_version: String::new(),
             channel: Channel::Stable,
             author: None,
@@ -1303,6 +1478,94 @@ mod tests {
         assert!(addons.join("SomeoneElse").exists(), "others untouched");
         assert!(!op.parent().unwrap().exists(), "swap area cleaned");
         assert!(env.engine.recover(&env.inst).is_empty(), "nothing twice");
+    }
+
+    #[test]
+    fn disable_and_enable_move_the_folders_and_keep_everything() {
+        let env = env();
+        let mut state = AddonsFile::new(Flavour::Forever);
+        let addons = env.inst.addons_dir();
+        let held = addons.parent().unwrap().join("AddOns-Disabled");
+        let mut t = Target {
+            installation: &env.inst,
+            state: &mut state,
+            state_path: &env.state_path,
+        };
+        env.engine
+            .apply_archive(&mut t, entry(), &zip(&env, "1.0", true), "1.0")
+            .unwrap();
+        std::fs::write(addons.join("Foo/mine.lua"), "edited").unwrap();
+
+        let off = env.engine.disable(&mut t, "foo").unwrap();
+        assert!(off.disabled);
+        assert!(!addons.join("Foo").exists() && !addons.join("Foo_Extra").exists());
+        assert!(held.join("foo/Foo/mine.lua").exists(), "nothing is lost");
+        assert!(held.join("foo/Foo_Extra").exists());
+        let saved = AddonsFile::load_or_new(&env.state_path, Flavour::Forever).unwrap();
+        assert!(saved.get("foo").unwrap().disabled);
+
+        // Nothing installs over it while it is off.
+        let e = t.state.get("foo").unwrap().clone();
+        assert!(matches!(
+            env.engine
+                .apply_archive(&mut t, e, &zip(&env, "2.0", false), "2.0"),
+            Err(Error::Disabled(_))
+        ));
+        assert!(matches!(
+            env.engine.rollback(&mut t, "foo", Some("1.0")),
+            Err(Error::Disabled(_))
+        ));
+
+        // Another addon may use the same folder meanwhile; Enable then says so.
+        let mut other = entry();
+        other.id = "bar".into();
+        other.name = "Bar".into();
+        other.source_id = "o/bar".into();
+        env.engine
+            .apply_archive(&mut t, other, &zip(&env, "9.0", false), "9.0")
+            .unwrap();
+        let err = env.engine.enable(&mut t, "foo").unwrap_err().to_string();
+        assert!(err.contains("Bar uses the Foo folder"), "{err}");
+        assert!(held.join("foo/Foo").exists(), "still waiting");
+
+        // Both can be off at once, and each comes back as it was.
+        env.engine.disable(&mut t, "bar").unwrap();
+        let on = env.engine.enable(&mut t, "foo").unwrap();
+        assert!(!on.disabled);
+        assert_eq!(
+            std::fs::read_to_string(addons.join("Foo/mine.lua")).unwrap(),
+            "edited"
+        );
+        assert!(addons.join("Foo_Extra").exists());
+        assert!(!held.join("foo").exists());
+        assert!(held.join("bar/Foo").exists());
+        assert!(!t.state.get("foo").unwrap().disabled);
+    }
+
+    #[test]
+    fn a_disabled_addon_can_be_removed_and_put_back() {
+        let env = env();
+        let mut state = AddonsFile::new(Flavour::Forever);
+        let addons = env.inst.addons_dir();
+        let held = addons.parent().unwrap().join("AddOns-Disabled");
+        let mut t = Target {
+            installation: &env.inst,
+            state: &mut state,
+            state_path: &env.state_path,
+        };
+        env.engine
+            .apply_archive(&mut t, entry(), &zip(&env, "1.0", false), "1.0")
+            .unwrap();
+        env.engine.disable(&mut t, "foo").unwrap();
+        env.engine.remove(&mut t, "foo").unwrap();
+        assert!(t.state.get("foo").is_none());
+        assert!(!held.exists(), "holding folder cleaned up");
+        assert!(!addons.join("Foo").exists());
+
+        let back = env.engine.restore(&mut t, "foo").unwrap();
+        assert!(back.disabled, "back as it was: still off");
+        assert!(held.join("foo/Foo/core.lua").exists());
+        assert!(!addons.join("Foo").exists());
     }
 
     #[test]

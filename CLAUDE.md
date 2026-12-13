@@ -1,11 +1,11 @@
 # Nexforge
 
-A fast, trustworthy World of Warcraft addon manager by Nexabyte Ltd. Browse, install, update, pin, roll back and remove addons from GitHub Releases, WoWInterface, Wago.io and CurseForge, for WoW Forever and Classic Era/Anniversary installs.
+A fast, trustworthy World of Warcraft addon manager by Nexabyte Ltd. Browse, install, update, pin, roll back and remove addons from GitHub Releases, WoWInterface, Wago.io and CurseForge, for Retail, WoW Forever and Classic Era/Anniversary installs.
 
 ## Stack
 
 - **Core:** Rust crate `nexforge-core` (no UI deps). Tokio, reqwest (rustls), serde, toml, rusqlite (bundled), zip, sha2, keyring. Edition 2021, MSRV = current stable.
-- **App:** Tauri 2 shell `nexforge-app` over the core. Svelte 5 + TypeScript + Vite frontend; plain CSS with design tokens in `app/src/app.css` (brand navy `#151b24`, coral `#d74653`; Space Grotesk for the wordmark and headings, Manrope for text). Bits UI (headless) for menus, dialogs, tooltips and tabs; Lucide icons in `Icon.svelte`. No styled component kit.
+- **App:** Tauri 2 shell `nexforge-app` over the core. Svelte 5 + TypeScript + Vite frontend uses plain CSS with design tokens in `app/src/app.css` (brand navy `#151b24`, coral `#d74653`, wordmark `#edeef0`). Space Grotesk for headings, Manrope for text and custom SVG lettering in `Logo.svelte`. Source artwork for the desktop icon lives in `app/src/assets/brand/nexforge.svg`. Bits UI (headless) for menus, dialogs, tooltips and tabs. Lucide icons in `Icon.svelte`. No styled component kit.
 - **CLI:** `nexforge-cli` over the core, for testing and scripting. Build this before the GUI.
 - **Target:** Windows first (the author's machine). Keep the core cross-platform.
 
@@ -38,10 +38,10 @@ nexforge/
     nexforge-core/
     nexforge-cli/
   app/                  # Tauri 2 shell + Svelte UI
-  assets/               # brand: icon PNGs for dark and light backgrounds (dark 1024 is the source for `tauri icon`), .ico, cropped README logos
+  assets/               # brand PNGs and ICO, nexforge-icon-dark-1024.png is the master for `tauri icon`
   .github/workflows/     # CI on every push; release on v* tags
 ```
 
 ## Status
 
-Built and published at https://github.com/PerkinzPie/Nexforge (MIT). Sources: GitHub releases (with the bundled index `crates/nexforge-core/data/github-index.toml`; add entries only after the check in its header), WoWInterface, and CurseForge (on only with a key; its tests use synthetic fixtures). CurseForge was verified live on 2026-11-04: installs by Project ID, the batch update check, featured lists (which fill its catalogue), and Forever's `gameVersionTypeId` 88568; search with a self-serve console key answered 403 intermittently (a key issued by CurseForge on 2026-11-05 searched reliably), so a refusal pauses search for a minute. Authors who disallow third-party distribution cannot be installed. Wago is not supported (paid key). Releases go through Knope (`knope.toml`): user-facing changes get a `.changeset/*.md` file (`default: major|minor|patch`, one plain sentence); pushes to master keep a "Release x.y.z" PR open that bumps every version file and `CHANGELOG.md`; merging it builds the MSI and publishes the release, which the opt-in self-update check reads. Never bump versions or push `v*` tags by hand. Not yet verified live: Forever addons after launch. The design docs and mockups were removed once built; they remain in git history before the commit that removed them.
+Built and published at https://github.com/PerkinzPie/Nexforge (MIT). Sources: GitHub releases (with the bundled index `crates/nexforge-core/data/github-index.toml`; add entries only after the check in its header), WoWInterface, and CurseForge (on only with a key; its tests use synthetic fixtures). CurseForge was verified live on 2026-11-04: installs by Project ID, the batch update check, featured lists (which fill its catalogue), and Forever's `gameVersionTypeId` 88568; search with a self-serve console key answered 403 intermittently (a key issued by CurseForge on 2026-11-05 searched reliably), so a refusal pauses search for a minute. Authors who disallow third-party distribution cannot be installed. Wago is not supported (paid key). Releases go through Knope (`knope.toml`): user-facing changes get a `.changeset/*.md` file (`default: major|minor|patch`, one plain sentence); pushes to master keep a "Release x.y.z" PR open that bumps every version file and `CHANGELOG.md`; merging it builds the MSI and publishes the release, which the opt-in self-update check reads. Never bump versions or push `v*` tags by hand. Not yet verified live: Forever addons after launch, and Retail installs against a real `_retail_` client. The design docs and mockups were removed once built; they remain in git history before the commit that removed them.

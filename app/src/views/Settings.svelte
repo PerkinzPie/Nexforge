@@ -3,7 +3,8 @@
   import Logo from "../components/Logo.svelte";
   import PageHead from "../components/PageHead.svelte";
   import RowMenu from "../components/RowMenu.svelte";
-  import Tip from "../components/Tip.svelte";
+  import SourceTag from "../components/SourceTag.svelte";
+  import Icon from "../components/Icon.svelte";
   import wordmark from "../assets/nexabyte-wordmark.svg";
   import { api, type Settings, type SettingsInput } from "../lib/api";
   import { store } from "../lib/store.svelte";
@@ -70,16 +71,16 @@
       <section class="sec">
         <div class="sec-head">
           <h2>Game installations</h2>
-          <button type="button" class="btn btn-sm" onclick={() => pick(null)}>Add installation</button>
+          <button type="button" class="btn btn-sm" onclick={() => pick(null)}><Icon name="folder" />Add installation</button>
         </div>
         <div class="group">
         {#each store.snap?.installations ?? [] as i (i.id)}
           <div class="frow">
             <ClientIcon id={i.id} flavour={i.flavour} size={28} />
-            <div class="lbl"><span class="t">{i.label}</span><span class="mono s">{i.path}</span></div>
+            <div class="lbl"><span class="t">{i.label} {#if i.id === store.current}<span class="ok"><Icon name="check" size={14} />Selected</span>{/if}</span><span class="mono s">{i.path}</span></div>
             {#if !i.detected}<span class="pill pill-attn">No AddOns folder</span>{/if}
             <button type="button" class="btn btn-sm" onclick={() => pick(i.id)}>Change</button>
-            <button type="button" class="btn btn-sm" onclick={() => removeClient(i.id, i.label)}>Remove</button>
+            <button type="button" class="btn btn-quiet btn-danger" onclick={() => removeClient(i.id, i.label)}>Remove</button>
           </div>
         {:else}
           <div class="frow"><div class="lbl"><span class="t">No installation found</span></div></div>
@@ -95,7 +96,7 @@
           <input id="check-launch" type="checkbox" checked={s.checkOnLaunch} onchange={(e) => save({ checkOnLaunch: e.currentTarget.checked })} />
         </label>
         <label class="frow toggle" for="auto-apply">
-          <Tip text="After every check, on every game client. Pinned addons are never updated automatically.">{#snippet children({ props })}<span {...props} class="t">Apply updates automatically</span>{/snippet}</Tip>
+          <span class="lbl"><span class="t">Apply updates automatically</span><span class="s">Updates all game clients after each check. Pinned addons stay on their current version.</span></span>
           <input id="auto-apply" type="checkbox" checked={s.autoApply} onchange={(e) => save({ autoApply: e.currentTarget.checked })} />
         </label>
         <label class="frow field" for="keep-versions">
@@ -109,33 +110,33 @@
       <section class="sec">
         <h2>Sources</h2>
         <div class="group">
-        <label class="frow toggle" for="src-github">
-          <Tip text="Optional. Raises GitHub's hourly limit.">
-            {#snippet children({ props })}<span {...props} class="t">GitHub</span>{/snippet}
-          </Tip>
-          <RowMenu label="GitHub token" items={s.keyGithub
-            ? [{ label: "Replace token", run: () => (store.dialog = { kind: "key", name: "github" }) }, { label: "Remove token", danger: true, run: () => clearKey("github") }]
-            : [{ label: "Add token", run: () => (store.dialog = { kind: "key", name: "github" }) }]} />
-          <input id="src-github" type="checkbox" checked={s.github} onchange={(e) => save({ github: e.currentTarget.checked })} />
-        </label>
+        <div class="frow">
+          <label class="lbl" for="src-github"><SourceTag label="GitHub" />
+            <span class="s">{s.keyGithub ? "Token saved." : "An optional token increases your hourly request limit."}</span>
+          </label>
+          {#if s.keyGithub}
+            <RowMenu label="GitHub token" items={[{ label: "Replace token", run: () => (store.dialog = { kind: "key", name: "github" }) }, { label: "Remove token", danger: true, run: () => clearKey("github") }]} />
+          {:else}
+            <button class="btn btn-sm" type="button" onclick={() => (store.dialog = { kind: "key", name: "github" })}>Add token</button>
+          {/if}
+          <input id="src-github" aria-label="GitHub" type="checkbox" checked={s.github} onchange={(e) => save({ github: e.currentTarget.checked })} />
+        </div>
         <label class="frow toggle" for="src-wowi">
-          <span class="t">WoWInterface</span>
+          <span class="t"><SourceTag label="WoWInterface" /></span>
           <input id="src-wowi" type="checkbox" checked={s.wowinterface} onchange={(e) => save({ wowinterface: e.currentTarget.checked })} />
         </label>
-        <label class="frow toggle" class:off={!s.keyCurseforge} for="src-cf">
-          <Tip text={s.keyCurseforge ? "Some authors block downloads outside the CurseForge app." : "Needs an API key, free from console.curseforge.com."}>
-            {#snippet children({ props })}<span {...props} class="t">CurseForge</span>{/snippet}
-          </Tip>
-          <RowMenu label="CurseForge key" items={s.keyCurseforge
-            ? [{ label: "Replace key", run: () => (store.dialog = { kind: "key", name: "curseforge" }) }, { label: "Remove key", danger: true, run: () => clearKey("curseforge") }]
-            : [{ label: "Add key", run: () => (store.dialog = { kind: "key", name: "curseforge" }) }]} />
-          <input id="src-cf" type="checkbox" checked={s.curseforge} disabled={!s.keyCurseforge}
+        <div class="frow">
+          <label class="lbl" for="src-cf"><SourceTag label="CurseForge" />
+            <span class="s">{s.keyCurseforge ? "Key saved. Some authors restrict third-party downloads." : "Requires a free API key from console.curseforge.com."}</span>
+          </label>
+          {#if s.keyCurseforge}
+            <RowMenu label="CurseForge key" items={[{ label: "Replace key", run: () => (store.dialog = { kind: "key", name: "curseforge" }) }, { label: "Remove key", danger: true, run: () => clearKey("curseforge") }]} />
+          {:else}
+            <button class="btn btn-sm" type="button" onclick={() => (store.dialog = { kind: "key", name: "curseforge" })}>Add key</button>
+          {/if}
+          <input id="src-cf" aria-label="CurseForge" type="checkbox" checked={s.curseforge} disabled={!s.keyCurseforge}
             onchange={(e) => save({ curseforge: e.currentTarget.checked })} />
-        </label>
-        <label class="frow toggle off" for="src-wago">
-          <Tip text="Wago keys need a paid subscription.">{#snippet children({ props })}<span {...props} class="t dim-t">Wago</span>{/snippet}</Tip>
-          <input id="src-wago" type="checkbox" disabled checked={false} aria-label="Wago (not supported)" />
-        </label>
+        </div>
         </div>
       </section>
 
@@ -143,9 +144,7 @@
         <h2>Privacy and diagnostics</h2>
         <div class="group">
         <label class="frow toggle" for="self-check">
-          <Tip text="Never downloads or installs anything.">
-            {#snippet children({ props })}<span {...props} class="t">Check for new versions of Nexforge</span>{/snippet}
-          </Tip>
+          <span class="lbl"><span class="t">Check for new versions of Nexforge</span><span class="s">Only checks for a release. You choose when to download it.</span></span>
           <input id="self-check" type="checkbox" checked={s.selfUpdateCheck}
             onchange={(e) => {
               const on = e.currentTarget.checked;
@@ -166,8 +165,7 @@
       <!-- About, as a quiet page footer rather than another card. -->
       <footer class="foot">
         <div class="foot-row">
-          <Logo width={28} />
-          <span class="wm">Nexforge</span>
+          <Logo />
           <span class="dim fv">Version {s.version}</span>
           <button type="button" class="btn btn-sm btn-quiet" disabled={store.checkingSelf} onclick={() => store.checkSelfNow()}>Check for updates</button>
           <img class="nb" src={wordmark} width="130" height="18" alt="Nexabyte" />
@@ -179,20 +177,23 @@
 </div>
 
 <style>
-  .secs { display: flex; flex-direction: column; gap: 20px; }
-  /* A row with a tickbox is its label: a click anywhere on it toggles, except
-     on its own buttons and menus. Rows that can't toggle keep the arrow. */
+  .secs { display: flex; flex-direction: column; gap: 28px; }
+  .ok { margin-left: 10px; }
   .toggle { cursor: pointer; }
-  .toggle.off, .field { cursor: default; }
+  .field { cursor: default; }
   .toggle .t, .field .t { margin-right: auto; font-size: 13px; font-weight: 600; }
-  .toggle .t.dim-t { color: var(--text-3); }
-  .toggle input[type="checkbox"] { width: 18px; height: 18px; }
+  input[type="checkbox"] { appearance: none; width: 36px; height: 21px; border-radius: 14px; padding: 3px; background: #4c5567; cursor: pointer; }
+  input[type="checkbox"]::before { content: ""; display: block; background: var(--text); width: 15px; height: 15px; border-radius: 50%; transition: transform .16s; }
+  input[type="checkbox"]:checked { background: var(--accent-fill); }
+  input[type="checkbox"]:checked::before { transform: translateX(15px); background: var(--ink); }
+  input[type="checkbox"]:disabled { cursor: default; opacity: .5; }
+  @media (forced-colors: active) { input[type="checkbox"] { appearance: auto; } input[type="checkbox"]::before { display: none; } }
   /* A section's own action sits on its heading line, outside the list. */
-  .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 0 4px; }
-  .sec-head h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--text-2); }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0; }
+  .sec-head h2 { margin: 0; font-size: 16px; }
   .foot { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding: 16px 4px 4px; border-top: 1px solid var(--divider); }
   .foot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .foot-row .wm { font-size: 14px; color: var(--text); }
+  .foot-row { --brand-size: 18px; }
   .fv { font-size: 12px; font-variant-numeric: tabular-nums; }
   .nb { margin-left: auto; opacity: 0.8; }
   .legal { margin: 0; max-width: 80ch; font-size: 11px; line-height: 1.5; color: var(--text-3); }

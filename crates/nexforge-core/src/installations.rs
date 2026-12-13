@@ -34,7 +34,7 @@ impl Installation {
     pub fn from_client_dir(path: &Path) -> Result<Installation> {
         let flavour = detect_flavour(path).ok_or_else(|| {
             Error::NoInstallation(format!(
-                "{} does not look like a supported WoW client folder (expected _forever_, _classic_era_ or _anniversary_).",
+                "{} does not look like a supported WoW client folder (expected _retail_, _forever_, _classic_era_ or _anniversary_).",
                 path.display()
             ))
         })?;
@@ -114,7 +114,7 @@ pub fn detect_flavour(client_dir: &Path) -> Option<Flavour> {
         if let Some(f) = Flavour::from_product(&product) {
             return Some(f);
         }
-        // A product we know is not a v1 flavour (e.g. `wow_classic`): do not
+        // A product we do not support (e.g. `wow_classic`): do not
         // guess from the folder name.
         return None;
     }
@@ -157,10 +157,6 @@ pub fn detect_in(root: &Path) -> (Vec<Installation>, Vec<Skipped>) {
             continue;
         }
         match detect_flavour(&dir) {
-            Some(Flavour::Retail) => skipped.push(Skipped {
-                path: dir,
-                reason: "Retail is not supported yet".into(),
-            }),
             Some(flavour) => found.push(Installation {
                 id: flavour.as_str().to_string(),
                 flavour,
@@ -237,8 +233,11 @@ mod tests {
 
         let (found, skipped) = detect_in(root.path());
         let flavours: Vec<_> = found.iter().map(|i| i.flavour).collect();
-        assert_eq!(flavours, vec![Flavour::ClassicEra, Flavour::Forever]);
-        assert_eq!(skipped.len(), 3);
+        assert_eq!(
+            flavours,
+            vec![Flavour::ClassicEra, Flavour::Forever, Flavour::Retail]
+        );
+        assert_eq!(skipped.len(), 2);
         assert!(found[1]
             .state_file()
             .ends_with("Interface/AddOns/addons.toml"));
@@ -249,18 +248,12 @@ mod tests {
 /// or with `replace`, point that installation at the new folder. Each client
 /// folder gets its own id, so its backups and history stay its own: a second
 /// Classic Era client becomes `classic-era-2` rather than replacing the
-/// first. Retail is refused, as detection does.
+/// first.
 pub fn add_to_config(
     cfg: &mut Vec<InstallationConfig>,
     mut inst: Installation,
     replace: Option<&str>,
 ) -> Result<Installation> {
-    if inst.flavour == Flavour::Retail {
-        return Err(Error::NoInstallation(
-            "Retail is not supported yet. Choose a _forever_, _classic_era_ or _anniversary_ folder."
-                .into(),
-        ));
-    }
     let same_path = |c: &InstallationConfig| {
         c.path.to_string_lossy().to_lowercase() == inst.path.to_string_lossy().to_lowercase()
     };
@@ -336,6 +329,11 @@ mod add_tests {
         .unwrap();
         assert_eq!(moved.id, "classic-era-2");
         assert_eq!(cfg.len(), 2);
-        assert!(add_to_config(&mut cfg, at(Flavour::Retail, r"E:\WoW\_retail_"), None).is_err());
+        let retail =
+            add_to_config(&mut cfg, at(Flavour::Retail, r"E:\WoW\_retail_"), None).unwrap();
+        assert_eq!(
+            (retail.id.as_str(), retail.label()),
+            ("retail", "Retail".into())
+        );
     }
 }

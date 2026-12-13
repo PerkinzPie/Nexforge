@@ -376,7 +376,17 @@ pub fn reconcile(
 
     // Managed entries stay as they are; their folders are taken.
     let mut taken = vec![false; scan.folders.len()];
-    for e in existing.addons.iter().filter(|e| e.is_managed()) {
+    // Disabled addons stay as they are too: their folders are not in AddOns,
+    // and a folder of the same name there now belongs to something else.
+    for e in existing.addons.iter().filter(|e| e.disabled) {
+        report.kept.push(e.id.clone());
+        report.file.addons.push(e.clone());
+    }
+    for e in existing
+        .addons
+        .iter()
+        .filter(|e| e.is_managed() && !e.disabled)
+    {
         let missing: Vec<String> = e
             .folders
             .iter()
@@ -400,7 +410,7 @@ pub fn reconcile(
     let old_unmanaged: HashMap<String, &AddonEntry> = existing
         .addons
         .iter()
-        .filter(|e| !e.is_managed())
+        .filter(|e| !e.is_managed() && !e.disabled)
         .filter_map(|e| Some((e.folders.first()?.to_ascii_lowercase(), e)))
         .collect();
 
@@ -477,6 +487,7 @@ pub fn reconcile(
             installed_at: None,
             folders: folder_names,
             pinned: old.map(|o| o.pinned).unwrap_or(false),
+            disabled: false,
             skipped_version: String::new(),
             channel: Channel::Stable,
             author: rf.toc.author.clone(),
@@ -720,6 +731,32 @@ mod tests {
                 vec!["BigWigs_Classic".to_string()]
             )]
         );
+        assert_eq!(again.file.addons.len(), first.file.addons.len());
+    }
+
+    #[test]
+    fn disabled_addons_stay_listed_and_are_not_missing() {
+        let t = fixture();
+        let first = reconcile(
+            t.path(),
+            Flavour::ClassicEra,
+            &AddonsFile::new(Flavour::ClassicEra),
+            &[],
+        )
+        .unwrap();
+        // With no sources on, nothing is managed; disable one of each kind.
+        let mut state = first.file.clone();
+        let lone = state
+            .owner_of("BigWigs_Extra")
+            .map(|e| e.id.clone())
+            .unwrap();
+        state.require_mut(&lone).unwrap().disabled = true;
+        std::fs::remove_dir_all(t.path().join("BigWigs_Extra")).unwrap();
+        let again = reconcile(t.path(), Flavour::ClassicEra, &state, &[]).unwrap();
+        let kept = again.file.get(&lone).expect("still listed");
+        assert!(kept.disabled);
+        assert_eq!(kept.folders, vec!["BigWigs_Extra"]);
+        assert!(again.missing.is_empty());
         assert_eq!(again.file.addons.len(), first.file.addons.len());
     }
 }

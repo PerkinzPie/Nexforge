@@ -30,6 +30,7 @@ describe("format", () => {
     expect(monogram("???")).toBe("?");
     expect(flavourTile("forever").letter).toBe("F");
     expect(flavourTile("classic-era").letter).toBe("E");
+    expect(flavourTile("retail")).toMatchObject({ letter: "R", fg: "#dcb237", round: true });
   });
 });
 

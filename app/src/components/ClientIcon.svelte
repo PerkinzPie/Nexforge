@@ -26,10 +26,11 @@
 {#if src}
   <img class="ci" {src} alt="" width={size} height={size} style:width="{size}px" style:height="{size}px" />
 {:else}
-  <span class="ft" style:width="{size}px" style:height="{size}px" style:font-size="{Math.round(size * 0.46)}px" style:background={t.bg}>{t.letter}</span>
+  <span class="ft" class:round={t.round} style:width="{size}px" style:height="{size}px" style:font-size="{Math.round(size * 0.46)}px" style:background={t.bg} style:color={t.fg ?? "#fff"} style:box-shadow={t.ring ? `inset 0 0 0 ${Math.max(1.5, size / 14)}px ${t.ring}` : null}>{t.letter}</span>
 {/if}
 
 <style>
   .ci { flex: 0 0 auto; object-fit: contain; }
-  .ft { border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; font-family: var(--display); font-weight: 700; color: #fff; flex: 0 0 auto; }
+  .ft { border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; font-family: var(--display); font-weight: 700; flex: 0 0 auto; }
+  .ft.round { border-radius: 50%; }
 </style>

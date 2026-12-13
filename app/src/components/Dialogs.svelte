@@ -126,7 +126,7 @@
       </div>
 
       {#if d.kind === "install"}
-        <p class="dim">A link, an addon name, or a CurseForge Project ID.</p>
+        <p class="dim">Enter an addon link, name or CurseForge project ID to install it for {store.installation?.label ?? flavour}.</p>
         {#if d.adopt}
           <p class="dim">Replaces {d.adopt.folders.length === 1 ? d.adopt.folders[0] : `all ${d.adopt.folders.length} ${d.adopt.name} folders`}. You can roll back afterwards.</p>
         {/if}
@@ -135,7 +135,7 @@
       {:else if d.kind === "remove"}
         <p class="dim">Deletes {d.addon.folders.join(", ")}. Your addon settings are kept.</p>
       {:else if d.kind === "key"}
-        <p class="dim">Saved in Windows Credential Manager.</p>
+        <p class="dim">{d.name === "curseforge" ? "Enter your API key from console.curseforge.com." : "An optional token increases your GitHub request limit."} Saved in Windows Credential Manager.</p>
         <label class="sr" for="dlg-key">Key</label>
         <input id="dlg-key" class="text-input" type="password" bind:this={input} bind:value autocomplete="off" spellcheck="false" />
       {:else}
@@ -146,8 +146,8 @@
 
       <div class="actions">
         <button type="button" class="btn" bind:this={cancel} onclick={close} disabled={working}>Cancel</button>
-        <button type="submit" class="btn" class:btn-primary={d.kind !== "remove"} class:btn-danger={d.kind === "remove"} disabled={working}>
-          {#if d.kind === "install"}Install{:else if d.kind === "remove"}Remove{:else if d.kind === "key"}Save key{:else}Install anyway{/if}
+        <button type="submit" class="btn" class:btn-primary={d.kind !== "remove"} class:btn-danger={d.kind === "remove"} disabled={working || ((d.kind === "install" || d.kind === "key") && !value.trim())}>
+          {#if working}Working…{:else if d.kind === "install"}Install{:else if d.kind === "remove"}Remove{:else if d.kind === "key"}Save key{:else}Install anyway{/if}
         </button>
       </div>
     </form>
@@ -158,10 +158,10 @@
 
 <style>
   :global(.scrim) { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.6); }
-  :global(.dlg-layer) { position: fixed; z-index: 51; left: 50%; top: 22vh; transform: translateX(-50%); width: 520px; max-width: calc(100% - 48px); outline: none; }
-  .dlg { width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); }
+  :global(.dlg-layer) { position: fixed; z-index: 51; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 90vh; overflow: auto; border-radius: var(--r-lg); box-shadow: 0 24px 80px #070a12aa; width: 520px; max-width: calc(100% - 48px); outline: none; }
+  .dlg { width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: 16px; padding: 24px; overflow-wrap: anywhere; border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); }
   .head { display: flex; align-items: center; gap: 12px; }
-  :global(.dlg-title) { margin: 0 auto 0 0; font-size: 15px; font-weight: 700; }
+  :global(.dlg-title) { margin: 0 auto 0 0; font-size: 20px; font-family: var(--display); font-weight: 700; }
   p { margin: 0; line-height: 1.4; }
   .err { color: var(--accent-text); font-weight: 600; }
   .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }

@@ -52,7 +52,8 @@ pub fn map_type_id(id: u64) -> Option<Flavour> {
 }
 
 /// Game-version strings (`1.60.1`, `1.15.7`, `2.5.4`, `12.0.0`), used only
-/// when a file has no `gameVersionTypeId`.
+/// when a file has no `gameVersionTypeId`. 6.x and up are Retail; 3.x–5.x
+/// are the Wrath, Cata and Mists Classic clients, which are not supported.
 pub fn map_game_version(v: &str) -> Option<Flavour> {
     let mut it = v.trim().split('.').map(|p| p.parse::<u32>().ok());
     let major = it.next().flatten()?;
@@ -61,7 +62,7 @@ pub fn map_game_version(v: &str) -> Option<Flavour> {
         (1, 60..=69) => Some(Flavour::Forever),
         (1, 13..=15) => Some(Flavour::ClassicEra),
         (2, 5) => Some(Flavour::Anniversary),
-        (12, _) => Some(Flavour::Retail),
+        (6.., _) => Some(Flavour::Retail),
         _ => None,
     }
 }

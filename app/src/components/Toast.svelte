@@ -18,9 +18,9 @@
 {/if}
 
 <style>
-  .toast { max-width: 460px; display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 16px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--raised); font-size: 13px; font-weight: 600; }
+  .toast { max-width: 460px; display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 16px; border-radius: var(--r-md); border: 1px solid var(--border); box-shadow: 0 8px 28px #090b1280; background: var(--raised); font-size: 13px; font-weight: 600; }
   .toast.err { border-color: #562f39; background: var(--accent-tint); color: var(--accent-text); }
-  .msg { margin-right: 6px; }
+  .msg { margin-right: 6px; overflow-wrap: anywhere; }
   .undo { height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--info); font: 700 13px var(--sans); cursor: pointer; }
   .undo:hover { background: var(--raised-hover); }
 </style>

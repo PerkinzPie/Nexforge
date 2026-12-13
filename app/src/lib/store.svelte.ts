@@ -4,7 +4,7 @@ import { api, inTauri, onProgress, type Addon, type AddonStatus, type Hit, type 
 import { plural } from "./format";
 
 export type View = "installed" | "updates" | "browse" | "settings";
-export type InstalledTab = "all" | "updates" | "attention" | "pinned";
+export type InstalledTab = "all" | "updates" | "attention" | "pinned" | "disabled";
 export interface Toast { kind: "ok" | "err"; text: string; undo?: () => void }
 /** An addon's details page, opened from a row; Back returns to `from`. */
 export interface DetailTarget {
@@ -63,7 +63,7 @@ class Store {
   recent = $state<Recent[]>([]);
   dialog = $state<Dialog | null>(null);
   filter = $state("");
-  /** The top bar's search, shown by Browse. */
+  /** The catalogue query survives navigation. */
   query = $state("");
   tab = $state<InstalledTab>("all");
   /** A newer Nexforge, when the opt-in check found one. */
@@ -92,8 +92,12 @@ class Store {
   get pinnedCount() {
     return this.addons.filter((a) => a.pinned).length;
   }
+  get disabledCount() {
+    return this.addons.filter((a) => a.disabled).length;
+  }
   /** Not managed yet, no build for this flavour, or its check failed. */
   needsLook(a: Addon): boolean {
+    if (a.disabled) return false;
     const k = this.statuses[a.id]?.kind;
     if (!a.managed || k === "no_build" || k === "failed" || k === "unavailable") return true;
     return !k && a.flavourMismatch;
@@ -115,6 +119,7 @@ class Store {
       case "updates": return this.statuses[a.id]?.kind === "available" || this.busy[a.id] === "Updating" || a.id in this.updatedNow;
       case "attention": return this.needsLook(a);
       case "pinned": return a.pinned;
+      case "disabled": return a.disabled;
     }
   }
 
@@ -232,6 +237,7 @@ class Store {
         this.skippedNow = {};
         this.tab = "all";
         this.statuses = {};
+        this.#statusBefore = {};
         this.updatedNow = {};
         this.checkedAt = null;
         this.sourceErrors = [];
@@ -444,6 +450,28 @@ class Store {
     const s = this.statuses[a.id];
     if (s && pinned && s.kind === "available") this.statuses[a.id] = { ...s, kind: "pinned" };
     if (s && !pinned && s.kind === "pinned") this.statuses[a.id] = { ...s, kind: s.release ? "available" : "up_to_date" };
+  }
+
+  /** id → its status when it was disabled, shown again if it is enabled before the next check. */
+  #statusBefore: Record<string, AddonStatus> = {};
+
+  /** Turn an addon off without removing it, or back on. */
+  async setDisabled(a: Addon, disabled: boolean, inst = this.current) {
+    if (!inst) return;
+    const r = await this.run(inst, a.id, disabled ? "Disabling" : "Enabling", () => api.setDisabled(inst, a.id, disabled),
+      () => `${disabled ? "Disabled" : "Enabled"} ${a.name}.`, () => () => this.setDisabled(a, !disabled, inst));
+    if (!r || inst !== this.current) return;
+    const s = this.statuses[a.id];
+    if (disabled) {
+      if (s && s.kind !== "disabled") this.#statusBefore[a.id] = s;
+      this.statuses[a.id] = { id: a.id, kind: "disabled", release: null, message: null };
+    } else if (s?.kind === "disabled") {
+      const before = this.#statusBefore[a.id];
+      if (before) this.statuses[a.id] = before;
+      else delete this.statuses[a.id];
+      delete this.#statusBefore[a.id];
+    }
+    await this.load();
   }
 
   /** Skip `version` of an addon; an empty version stops skipping. */

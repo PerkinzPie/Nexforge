@@ -490,6 +490,35 @@ async fn set_pinned(
     state.save(&inst.state_file()).map_err(err)
 }
 
+/// Turn an addon off (its folders move to Interface/AddOns-Disabled) or
+/// back on. Nothing is deleted either way.
+#[tauri::command]
+async fn set_disabled(
+    installation_id: String,
+    id: String,
+    disabled: bool,
+    writes: State<'_, Writes>,
+) -> Res<AddonDto> {
+    let mgr = manager()?;
+    let inst = installation(&mgr, &installation_id)?;
+    let _w = write_lock(&writes, &mgr, &inst).await?;
+    let mut state = load_state(&inst)?;
+    let path = inst.state_file();
+    let mut t = Target {
+        installation: &inst,
+        state: &mut state,
+        state_path: &path,
+    };
+    let engine = mgr.engine();
+    let e = if disabled {
+        engine.disable(&mut t, &id)
+    } else {
+        engine.enable(&mut t, &id)
+    }
+    .map_err(err)?;
+    Ok(AddonDto::from(&e))
+}
+
 #[tauri::command]
 async fn skip(
     installation_id: String,
@@ -972,7 +1001,7 @@ fn open(
             let a = state
                 .get(id.as_deref().unwrap_or_default())
                 .ok_or_else(|| err(Error::UnknownAddon(id.unwrap_or_default())))?;
-            inst.addons_dir()
+            nexforge_core::install::addon_home(&inst, a)
                 .join(a.folders.first().cloned().unwrap_or_default())
         }
         other => return Err(format!("Cannot open \"{other}\".")),
@@ -995,13 +1024,13 @@ fn open_url(app: AppHandle, url: String) -> Res<()> {
     app.opener().open_url(url, None::<&str>).map_err(err)
 }
 
-/// Pick a WoW client folder (`_forever_`, `_classic_era_` …) and add it.
+/// Pick a WoW client folder (`_retail_`, `_forever_`, `_classic_era_` …) and add it.
 #[tauri::command]
 async fn add_installation(app: AppHandle, replace: Option<String>) -> Res<Option<InstallationDto>> {
     let Some(picked) = app
         .dialog()
         .file()
-        .set_title("Choose a WoW client folder such as _forever_")
+        .set_title("Choose a WoW client folder such as _retail_ or _forever_")
         .blocking_pick_folder()
     else {
         return Ok(None);
@@ -1014,16 +1043,12 @@ async fn add_installation(app: AppHandle, replace: Option<String>) -> Res<Option
         .or_else(|_| Installation::from_addons_dir(&path, None))
     {
         Ok(inst) => vec![inst],
-        Err(_) if replace.is_none() => detect_in(&path)
-            .0
-            .into_iter()
-            .filter(|i| i.flavour != nexforge_core::flavour::Flavour::Retail)
-            .collect(),
+        Err(_) if replace.is_none() => detect_in(&path).0,
         Err(_) => vec![],
     };
     if found.is_empty() {
         return Err(format!(
-            "No supported World of Warcraft client in {}. Choose a folder such as _forever_ or _classic_era_.",
+            "No supported World of Warcraft client in {}. Choose a folder such as _retail_ or _classic_era_.",
             path.display()
         ));
     }
@@ -1077,6 +1102,7 @@ pub fn run() {
             remove,
             restore,
             set_pinned,
+            set_disabled,
             skip,
             rollback,
             recent,
@@ -1109,6 +1135,7 @@ mod tests {
     fn reads_the_icon_from_a_local_client() {
         let root = std::path::Path::new(r"E:\Program Files (x86)\World of Warcraft");
         for (dir, exe) in [
+            ("_retail_", "Wow.exe"),
             ("_forever_", "Wow.exe"),
             ("_classic_era_", "WowClassic.exe"),
         ] {

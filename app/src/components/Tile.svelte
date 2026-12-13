@@ -17,11 +17,12 @@
   });
 
   const [bg, fg] = $derived(tint(name));
-  const radius = $derived(size >= 60 ? 8 : size >= 40 ? 6 : 5);
+  const radius = $derived(size >= 52 ? 11 : size >= 36 ? 8 : 6);
   const font = $derived(Math.round(size * 0.4));
 </script>
 
 <div
+  aria-hidden="true"
   class="tile"
   class:unknown
   style:width="{size}px"
@@ -36,6 +37,8 @@
 
 <style>
   .tile { display: flex; align-items: center; justify-content: center; font-weight: 700; flex: 0 0 auto; overflow: hidden; }
+  .tile { font-family: var(--display); position: relative; }
+  .tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff12; }
   .tile.unknown { border: 1px dashed var(--border); }
   img { width: 100%; height: 100%; object-fit: cover; }
 </style>

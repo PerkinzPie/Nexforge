@@ -76,6 +76,10 @@ pub struct AddonEntry {
     pub folders: Vec<String>,
     #[serde(default)]
     pub pinned: bool,
+    /// Turned off for now: its folders wait in `Interface/AddOns-Disabled`,
+    /// where the game does not load them, until it is enabled again.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
     #[serde(default)]
     pub skipped_version: String,
     #[serde(default, skip_serializing_if = "is_stable")]
@@ -157,10 +161,13 @@ impl AddonsFile {
             .ok_or_else(|| Error::UnknownAddon(id.into()))
     }
 
-    /// The entry that owns `folder`, if any (case-insensitive, as Windows is).
+    /// The entry that owns `folder` in AddOns, if any (case-insensitive, as
+    /// Windows is). A disabled addon's folders are not in AddOns, so another
+    /// addon may use the same names meanwhile.
     pub fn owner_of(&self, folder: &str) -> Option<&AddonEntry> {
         self.addons
             .iter()
+            .filter(|a| !a.disabled)
             .find(|a| a.folders.iter().any(|f| f.eq_ignore_ascii_case(folder)))
     }
 
@@ -419,6 +426,7 @@ channel = "stable"
             installed_at: None,
             folders: vec!["Foo".into()],
             pinned: false,
+            disabled: false,
             skipped_version: String::new(),
             channel: Channel::Stable,
             author: None,

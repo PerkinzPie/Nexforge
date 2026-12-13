@@ -68,6 +68,9 @@ pub enum Error {
     #[error("{0} is pinned. Unpin it before updating.")]
     Pinned(String),
 
+    #[error("{0} is disabled. Enable it first.")]
+    Disabled(String),
+
     #[error("No release of {name} is listed for {flavour}.")]
     NoRelease { name: String, flavour: String },
 

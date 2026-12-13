@@ -11,7 +11,6 @@ pub enum Flavour {
     Forever,
     ClassicEra,
     Anniversary,
-    /// Reserved: not supported in v1, but kept so state files stay forward compatible.
     Retail,
 }
 
@@ -68,7 +67,7 @@ impl Flavour {
     ///
     /// Observed on 2026-11-04: `_forever_` → `wowf`, `_classic_era_` → `wow_classic_era`,
     /// `_anniversary_` → `wow_anniversary`, `_retail_` → `wow`. `_classic_` (`wow_classic`,
-    /// the progression realm client) is not a v1 flavour.
+    /// the progression realm client) is not supported.
     pub fn from_product(product: &str) -> Option<Flavour> {
         match product.trim().to_ascii_lowercase().as_str() {
             "wowf" | "wow_forever" => Some(Flavour::Forever),
@@ -80,13 +79,15 @@ impl Flavour {
     }
 
     /// Infer a flavour from a TOC `## Interface` number.
-    /// 16xxx Forever · 11xxx Classic Era · 2xxxx TBC/Anniversary · 12xxxx Retail.
+    /// 16xxx Forever · 11xxx Classic Era · 2xxxx TBC/Anniversary · 6xxxx and
+    /// up Retail (Warlords onward: 90207, 110207, 120001 …). 3xxxx–5xxxx are
+    /// the Wrath, Cata and Mists Classic clients, which are not supported.
     pub fn from_interface(interface: u32) -> Option<Flavour> {
         match interface {
             16000..=16999 => Some(Flavour::Forever),
             11000..=11999 => Some(Flavour::ClassicEra),
             20000..=29999 => Some(Flavour::Anniversary),
-            120000..=129999 => Some(Flavour::Retail),
+            60000..=999_999 => Some(Flavour::Retail),
             _ => None,
         }
     }
@@ -120,7 +121,7 @@ impl FromStr for Flavour {
             "anniversary" | "tbc" | "bcc" => Ok(Flavour::Anniversary),
             "retail" | "mainline" => Ok(Flavour::Retail),
             _ => Err(format!(
-                "\"{s}\" is not a flavour. Use forever, classic-era or anniversary."
+                "\"{s}\" is not a flavour. Use forever, classic-era, anniversary or retail."
             )),
         }
     }
@@ -143,6 +144,8 @@ mod tests {
             Some(Flavour::ClassicEra)
         );
         assert_eq!(Flavour::from_product("wow_classic"), None);
+        assert_eq!(Flavour::from_product("wow"), Some(Flavour::Retail));
+        assert_eq!(Flavour::from_folder_name("_retail_"), Some(Flavour::Retail));
     }
 
     #[test]
@@ -152,6 +155,9 @@ mod tests {
         assert_eq!(Flavour::from_interface(20505), Some(Flavour::Anniversary));
         assert_eq!(Flavour::from_interface(50504), None);
         assert_eq!(Flavour::from_interface(120100), Some(Flavour::Retail));
+        assert_eq!(Flavour::from_interface(110207), Some(Flavour::Retail));
+        assert_eq!(Flavour::from_interface(90207), Some(Flavour::Retail));
+        assert_eq!(Flavour::from_interface(40402), None);
     }
 
     #[test]

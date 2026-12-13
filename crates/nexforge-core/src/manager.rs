@@ -31,6 +31,8 @@ pub enum Status {
     NoFlavourBuild,
     /// Found in AddOns, not managed yet ("Identify source").
     NotManaged,
+    /// Turned off by the player; not checked until it is enabled again.
+    Disabled,
     /// Its source is disabled, needs a key, or is not implemented yet.
     SourceUnavailable(SourceId),
     Failed(String),
@@ -280,6 +282,10 @@ impl Manager {
         let mut batches: BTreeMap<(SourceId, Channel), Vec<&AddonEntry>> = BTreeMap::new();
         for e in &state.addons {
             match e.source {
+                _ if e.disabled => report.results.push(CheckResult {
+                    id: e.id.clone(),
+                    status: Status::Disabled,
+                }),
                 None => report.results.push(CheckResult {
                     id: e.id.clone(),
                     status: Status::NotManaged,
@@ -410,6 +416,9 @@ impl Manager {
             .ok_or_else(|| Error::UnknownAddon(id.into()))?;
         if entry.pinned {
             return Err(Error::Pinned(entry.name));
+        }
+        if entry.disabled {
+            return Err(Error::Disabled(entry.name));
         }
         let (release, mismatch) = self.pick(&entry, installation.flavour, false).await?;
         if !is_newer(&release.version, &entry.installed_version) {
@@ -664,6 +673,7 @@ impl Manager {
                     installed_at: None,
                     folders: vec![],
                     pinned: false,
+                    disabled: false,
                     skipped_version: String::new(),
                     channel,
                     author: info.authors.first().cloned(),

@@ -178,16 +178,26 @@ fn from_release_json(r: &GhRelease, rj: &ReleaseJson) -> Vec<Release> {
     out
 }
 
-/// Releases from one GitHub release by asset-name suffix.
+/// Releases from one GitHub release by asset-name suffix. When another zip
+/// is named for a flavour we manage, the one without a suffix is the Retail
+/// build (the BigWigs packager names them `Foo-v1.zip`, `Foo-v1-classic.zip`
+/// …); otherwise it says nothing.
 fn from_asset_names(r: &GhRelease) -> Vec<Release> {
-    r.assets
+    let zips: Vec<&GhAsset> = r
+        .assets
         .iter()
         .filter(|a| a.name.to_ascii_lowercase().ends_with(".zip"))
         .filter(|a| !a.name.to_ascii_lowercase().contains("-nolib"))
+        .collect();
+    let suffixed = zips
+        .iter()
+        .any(|a| matches!(asset_label(&a.name), Label::Ours(_)));
+    zips.into_iter()
         .filter_map(|a| {
             let flavours = match asset_label(&a.name) {
                 Label::Ours(f) => vec![f],
                 Label::Other => return None,
+                Label::Unknown if suffixed => vec![Flavour::Retail],
                 Label::Unknown => vec![],
             };
             Some(base_release(r, a, r.tag_name.clone(), flavours))
@@ -474,5 +484,59 @@ mod tests {
         assert_eq!(asset_label("Foo-1.0-wrath.zip"), Label::Other);
         assert_eq!(asset_label("Foo-v1.0.zip"), Label::Unknown);
         assert_eq!(map_flavor("mainline"), Label::Ours(Flavour::Retail));
+    }
+
+    fn release(assets: &[&str]) -> GhRelease {
+        GhRelease {
+            tag_name: "v1".into(),
+            draft: false,
+            prerelease: false,
+            published_at: None,
+            body: None,
+            assets: assets
+                .iter()
+                .map(|n| GhAsset {
+                    name: n.to_string(),
+                    browser_download_url: format!(
+                        "https://github.com/o/r/releases/download/v1/{n}"
+                    ),
+                    size: 1,
+                    digest: None,
+                })
+                .collect(),
+        }
+    }
+
+    fn flavours_by_name(r: &GhRelease) -> Vec<(String, Vec<Flavour>)> {
+        from_asset_names(r)
+            .into_iter()
+            .map(|x| (x.file_name.unwrap_or_default(), x.flavours))
+            .collect()
+    }
+
+    #[test]
+    fn the_unsuffixed_zip_is_retail_beside_flavour_builds() {
+        let r = release(&["Foo-v1.zip", "Foo-v1-classic.zip", "Foo-v1-wrath.zip"]);
+        assert_eq!(
+            flavours_by_name(&r),
+            vec![
+                ("Foo-v1.zip".into(), vec![Flavour::Retail]),
+                ("Foo-v1-classic.zip".into(), vec![Flavour::ClassicEra]),
+            ]
+        );
+        let r = release(&["Foo-v1.zip"]);
+        assert_eq!(flavours_by_name(&r), vec![("Foo-v1.zip".into(), vec![])]);
+        // Only builds for clients we do not manage: the plain zip stays unknown.
+        let r = release(&["Foo-v1.zip", "Foo-v1-wrath.zip"]);
+        assert_eq!(flavours_by_name(&r), vec![("Foo-v1.zip".into(), vec![])]);
+        let pick = crate::sources::pick_release(
+            &from_asset_names(&release(&["Foo-v1-bcc.zip", "Foo-v1.zip"])),
+            Flavour::Retail,
+            Channel::Stable,
+        )
+        .unwrap()
+        .file_name
+        .clone();
+        assert_eq!(pick.as_deref(), Some("Foo-v1.zip"));
     }
 }

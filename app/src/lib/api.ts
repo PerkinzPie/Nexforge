@@ -11,7 +11,7 @@ export interface Addon {
   source: string | null; sourceLabel: string; sourceId: string; version: string;
   /** When this version was installed; null for addons adopted as found. */
   installedAt: string | null;
-  pinned: boolean; skippedVersion: string; flavourMismatch: boolean; managed: boolean;
+  pinned: boolean; disabled: boolean; skippedVersion: string; flavourMismatch: boolean; managed: boolean;
   website: string | null; iconUrl: string | null; knownIds: [string, string][];
   /** Kept versions to roll back to, newest first. */
   kept: string[];
@@ -39,7 +39,7 @@ export interface ReleaseInfo {
   version: string; publishedAt: string | null; size: number | null; channel: string;
   flavourUnknown: boolean; notes: string[]; hasMoreNotes: boolean;
 }
-export type StatusKind = "up_to_date" | "available" | "pinned" | "skipped" | "no_build" | "not_managed" | "unavailable" | "failed";
+export type StatusKind = "up_to_date" | "available" | "pinned" | "skipped" | "no_build" | "not_managed" | "disabled" | "unavailable" | "failed";
 export interface AddonStatus { id: string; kind: StatusKind; release: ReleaseInfo | null; message: string | null }
 export interface SourceError { source: string; sourceLabel: string; message: string }
 export interface CheckResult { checkedAt: string; results: AddonStatus[]; sourceErrors: SourceError[] }
@@ -92,6 +92,7 @@ export const api = {
   remove: (installationId: string, id: string) => call<void>("remove", { installationId, id }),
   restore: (installationId: string, id: string) => call<Addon>("restore", { installationId, id }),
   setPinned: (installationId: string, id: string, pinned: boolean) => call<void>("set_pinned", { installationId, id, pinned }),
+  setDisabled: (installationId: string, id: string, disabled: boolean) => call<Addon>("set_disabled", { installationId, id, disabled }),
   skip: (installationId: string, id: string, version: string) => call<void>("skip", { installationId, id, version }),
   rollback: (installationId: string, id: string, to: string | null = null) => call<{ from: string; to: string }>("rollback", { installationId, id, to }),
   recent: (installationId: string) => call<Recent[]>("recent", { installationId }),

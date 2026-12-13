@@ -1,6 +1,7 @@
 // Sample data for reviewing the UI in a plain browser (`pnpm dev`, no Tauri).
 // Never used inside the app.
 
+import { previewIcon } from "./previewIcons";
 import type { Addon, CheckResult, Hit, Progress, Recent, Settings, Snapshot } from "./api";
 
 const settings: Settings = {
@@ -15,8 +16,8 @@ const settings: Settings = {
 const a = (id: string, name: string, author: string, folders: number, source: string | null, version: string, extra: Partial<Addon> = {}): Addon => ({
   id, name, author, folders: Array.from({ length: folders }, (_, i) => (i ? `${name}_${i}` : name)),
   source, sourceLabel: { github: "GitHub", wowinterface: "WoWInterface", curseforge: "CurseForge", wago: "Wago" }[source ?? ""] ?? "Unknown",
-  sourceId: source ? id : "", version, installedAt: null, pinned: false, skippedVersion: "", flavourMismatch: false,
-  managed: source !== null, website: null, iconUrl: null, knownIds: [], kept: [], ...extra,
+  sourceId: source ? id : "", version, installedAt: null, pinned: false, disabled: false, skippedVersion: "", flavourMismatch: false,
+  managed: source !== null, website: null, iconUrl: source ? `preview://icon/${id}` : null, knownIds: [], kept: [], ...extra,
 });
 
 const addons: Addon[] = [
@@ -60,15 +61,30 @@ const recent: Recent[] = [
 ];
 
 const hits: Hit[] = [
-  { source: "wowinterface", sourceLabel: "WoWInterface", sourceId: "1", spec: "wowinterface:1", name: "Bagnon", authors: ["Tuller"], summary: "Single-window inventory and bank with search, rulesets and per-character views.", flavours: ["Forever"], forFlavour: true, flavourUnknown: false, downloads: 1_200_000, updatedAt: new Date(Date.now() - 2 * 86400e3).toISOString(), iconUrl: null, installed: true, alsoOn: ["CurseForge"] },
-  { source: "github", sourceLabel: "GitHub", sourceId: "plusmouse/Baganator", spec: "github:plusmouse/Baganator", name: "Baganator", authors: ["plusmouse"], summary: "Fast single-view bags with category grouping and built-in bank and guild bank support.", flavours: [], forFlavour: false, flavourUnknown: true, downloads: null, updatedAt: null, iconUrl: null, installed: false, alsoOn: ["Wago", "CurseForge"] },
+  { source: "wowinterface", sourceLabel: "WoWInterface", sourceId: "1", spec: "wowinterface:1", name: "Bagnon", authors: ["Tuller"], summary: "Single-window inventory and bank with search, rulesets and per-character views.", flavours: ["Forever"], forFlavour: true, flavourUnknown: false, downloads: 1_200_000, updatedAt: new Date(Date.now() - 2 * 86400e3).toISOString(), iconUrl: "preview://icon/bagnon", installed: true, alsoOn: ["CurseForge"] },
+  { source: "github", sourceLabel: "GitHub", sourceId: "plusmouse/Baganator", spec: "github:plusmouse/Baganator", name: "Baganator", authors: ["plusmouse"], summary: "Fast single-view bags with category grouping and built-in bank and guild bank support.", flavours: [], forFlavour: false, flavourUnknown: true, downloads: null, updatedAt: null, iconUrl: "preview://icon/baganator", installed: false, alsoOn: ["Wago", "CurseForge"] },
   { source: "wowinterface", sourceLabel: "WoWInterface", sourceId: "3", spec: "wowinterface:3", name: "Sorted", authors: ["Vexrin"], summary: "List-style inventory that sorts items by category, quality or level.", flavours: ["Classic Era"], forFlavour: false, flavourUnknown: false, downloads: 90_000, updatedAt: null, iconUrl: null, installed: false, alsoOn: [] },
 ];
+
+for (const [id, summary] of [
+  ["questie", "Track quests and see objectives on your world map and minimap."],
+  ["dbm", "Encounter alerts, boss timers and warnings for raids and dungeons."],
+  ["weakauras", "Build custom alerts for abilities, buffs and cooldowns."],
+  ["plater", "Customise enemy nameplates, cast bars and threat colours."],
+] as const) {
+  const ad = addons.find((x) => x.id === id)!;
+  hits.push({
+    source: "github", sourceLabel: ad.sourceLabel, sourceId: id, spec: "github:" + id,
+    name: ad.name, authors: [ad.author!], summary, iconUrl: ad.iconUrl, installed: true,
+    flavours: [], forFlavour: true, flavourUnknown: false, alsoOn: [], downloads: null, updatedAt: null,
+  });
+}
 
 const snap = (current: string | null): Snapshot => ({
   installations: [
     { id: "forever", flavour: "forever", label: "WoW Forever", short: "Forever", path: "C:\\Games\\World of Warcraft\\_forever_", detected: true },
     { id: "classic-era", flavour: "classic-era", label: "Classic Era", short: "Classic Era", path: "C:\\Games\\World of Warcraft\\_classic_era_", detected: true },
+    { id: "retail", flavour: "retail", label: "Retail", short: "Retail", path: "C:\\Games\\World of Warcraft\\_retail_", detected: true },
   ],
   current: current ?? "forever", flavour: "forever", flavourLabel: "WoW Forever", flavourShort: "Forever",
   addons, stateExists: true, addonsDirExists: true, adoptedNow: false,
@@ -94,10 +110,7 @@ export async function preview(cmd: string, args: Record<string, any>): Promise<u
       await wait(900);
       welcomed = true;
       const s = snap(null);
-      return [
-        { installation: s.installations[0], addons: 0, managed: 0 },
-        { installation: s.installations[1], addons: 46, managed: 12 },
-      ];
+      return s.installations.map((installation) => ({ installation, addons: addons.length, managed: addons.filter((ad) => ad.managed).length }));
     }
     case "check": await wait(600); return { ...check, results: check.results.map((x) => ({ ...x })), checkedAt: new Date().toISOString() };
     case "recent": return recent;
@@ -130,29 +143,39 @@ export async function preview(cmd: string, args: Record<string, any>): Promise<u
         ],
       };
     }
-    case "search": await wait(250); return { hits: hits.filter((h) => h.name.toLowerCase().includes(String(args.query).toLowerCase()) || "bag".includes(String(args.query).toLowerCase())), errors: [] };
+    case "search": {
+      await wait(250);
+      const q = String(args.query).toLowerCase();
+      return { hits: hits.filter((h) => h.name.toLowerCase().includes(q) || h.summary?.toLowerCase().includes(q)), errors: [] };
+    }
     case "settings": return settings;
     case "save_settings": Object.assign(settings, args.s); return settings;
     case "update": {
       for (let p = 0; p <= 100; p += 10) { listeners.forEach((l) => l({ installation: args.installationId, id: args.id, done: p, total: 100, percent: p })); await wait(120); }
+      await wait(900); // unpacking
       const addon = addons.find((x) => x.id === args.id)!;
       const r = check.results.find((x) => x.id === args.id);
-      if (r?.release) { addon.version = r.release.version; r.kind = "up_to_date"; r.release = null; }
+      if (r?.release) { addon.kept = [addon.version, ...addon.kept]; addon.version = r.release.version; addon.installedAt = new Date().toISOString(); r.kind = "up_to_date"; r.release = null; }
       return addon;
     }
     case "install": {
       for (let p = 0; p <= 100; p += 5) { listeners.forEach((l) => l({ installation: args.installationId, id: args.adopt ?? args.spec, done: p, total: 100, percent: p })); await wait(90); }
       await wait(700);
-      const name = String(args.spec).split(/[:/]/).pop() ?? "Addon";
-      const added = { ...addons[0], id: name.toLowerCase(), name, version: "1.0.0", folders: [name] };
+      const hit = hits.find((h) => h.spec === args.spec);
+      const name = hit?.name ?? String(args.spec).split(/[:/]/).pop() ?? "Addon";
+      const added = a(name.toLowerCase(), name, hit?.authors[0] ?? "", 1, hit?.source ?? "github", "1.0.0",
+        { iconUrl: hit?.iconUrl ?? null, sourceId: hit?.sourceId ?? name });
       addons.push(added);
       return added;
     }
     case "remove": { const i = addons.findIndex((x) => x.id === args.id); if (i >= 0) removed = addons.splice(i, 1)[0]; return null; }
     case "restore": { await wait(600); if (removed) addons.push(removed); return removed; }
     case "skip": return null;
+    case "set_disabled": { await wait(200); const x = addons.find((y) => y.id === args.id)!; x.disabled = args.disabled; return x; }
     case "set_pinned": { const x = addons.find((y) => y.id === args.id); if (x) x.pinned = args.pinned; return null; }
     case "image": {
+      const icon = /^preview:\/\/icon\/(\w+)$/.exec(String(args.url));
+      if (icon) return previewIcon(icon[1]);
       // Sample screenshots for the browser preview: a tinted frame with its number.
       const m = /^preview:\/\/shot\/(\d+)$/.exec(String(args.url));
       if (!m) throw new Error("no images in preview");
@@ -163,7 +186,7 @@ export async function preview(cmd: string, args: Record<string, any>): Promise<u
     }
     case "self_update": return settings.selfUpdateCheck || args.now ? { version: "0.2.0", url: "https://github.com/PerkinzPie/Nexforge/releases" } : null;
     case "refresh_catalogue": await wait(300); return { total: 8264, refreshedAt: new Date().toISOString(), errors: [] };
-    case "popular": return args.source ? hits.filter((h) => h.source === args.source) : hits.filter((h) => h.forFlavour).map((h) => ({ ...h }));
+    case "popular": return args.source ? hits.filter((h) => h.source === args.source) : hits.filter((h) => h.forFlavour).slice(0, 3);
     case "remove_installation": return undefined;
     default: throw new Error(`"${cmd}" is not available in the browser preview.`);
   }

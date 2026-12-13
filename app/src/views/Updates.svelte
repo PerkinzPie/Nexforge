@@ -43,7 +43,7 @@
 </script>
 
 <div class="page">
-  <PageHead title="Updates"><UpdateActions /></PageHead>
+  <PageHead title="Updates" showCheck><UpdateActions /></PageHead>
 
   {#each store.sourceErrors as e (e.source)}
     <div class="notice err narrow"><Icon name="warn" size={16} /><span>{#if !e.message.startsWith(e.sourceLabel)}<strong>{e.sourceLabel}:</strong> {/if}{e.message}</span></div>
@@ -60,7 +60,7 @@
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the name button opens it from the keyboard) -->
       <div class="card open-card" class:active={!!busy} onclick={(e) => clickRow(e, () => openDetails(a))}>
         <div class="top">
-          <Tile name={a.name} iconUrl={a.iconUrl} size={36} />
+          <Tile name={a.name} iconUrl={a.iconUrl} size={44} />
           <button type="button" class="meta" data-row-open aria-label="Details for {a.name}">
             <span class="n">{a.name}</span>
             <span class="line">
@@ -70,7 +70,7 @@
 
             </span>
           </button>
-          {#if store.updatedNow[a.id] && !busy}<span class="ok done-st"><Icon name="check" size={14} stroke={2.6} />Updated</span>
+          {#if store.updatedNow[a.id] && !busy}<span class="done-st updated"><span class="ok"><Icon name="check" size={14} stroke={2.6} />Updated</span>{#if a.installedAt}<span class="dim small">{when(a.installedAt)}</span>{/if}</span>
           {:else if store.skippedNow[a.id] && !busy}
             <button type="button" class="btn btn-quiet" onclick={() => store.skip(a, "")}>Undo</button>
             <span class="dim done-st">Skipped</span>
@@ -79,8 +79,7 @@
             {#if r || busy}<ProgressButton label={store.failed[a.id] ? "Retry" : "Update"} busy={busy ?? null} {pct} onclick={() => store.update(a.id)} />{/if}
           {/if}
         </div>
-        <!-- One size whether notes are loading, short or long: the cards
-             below never move when they arrive. -->
+        {#if notes.length || (r && !extra)}
         <div class="nbody">
           {#if notes.length}
             <ul class="notes">{#each notes as n}<li>{n}</li>{/each}</ul>
@@ -88,12 +87,15 @@
             <div class="skels" aria-label="Loading release notes"><span class="skel" style:width="62%"></span><span class="skel" style:width="48%"></span><span class="skel" style:width="36%"></span></div>
           {/if}
         </div>
+        {/if}
+        {#if store.failed[a.id] && !busy || a.website && (r?.hasMoreNotes || extra?.hasMore || !notes.length)}
         <div class="nmore">
           {#if store.failed[a.id] && !busy}<span class="fail" title={store.failed[a.id]}>Update failed. {store.failed[a.id]}</span>{/if}
           {#if a.website && (r?.hasMoreNotes || extra?.hasMore || !notes.length)}
             <button type="button" class="more" onclick={() => api.openUrl(a.website!).catch((err) => store.say("err", err.message))}>Addon page</button>
           {/if}
         </div>
+        {/if}
       </div>
     {:else}
       {#if store.checking && !store.checkedAt}
@@ -149,6 +151,7 @@
   .skcards { display: flex; flex-direction: column; gap: 12px; }
   .quiet { font-size: 12px; color: var(--text-3); }
   .done-st { width: 96px; justify-content: center; text-align: center; font-size: 12px; font-weight: 600; }
+  .updated { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.3; }
   .avail { font-size: 12px; font-weight: 600; color: var(--accent-text); }
   .stsk { width: 64px; height: 12px; }
   .skcard { flex-direction: row; align-items: center; }
@@ -156,19 +159,24 @@
   .open-card:hover { background: var(--raised); }
   .skels { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 2px 18px; }
   .skels .skel { height: 12px; }
-  /* Room for three note lines and the link line, whatever arrives. */
-  .nbody { min-height: 60px; }
-  .nmore { display: flex; align-items: baseline; gap: 12px; min-height: 18px; margin-top: -6px; }
+  .nbody { margin-left: 56px; border-top: 1px solid var(--divider); padding-top: 10px; }
+  .nbody :global(li::marker) { color: var(--text-3); }
+  .nmore { display: flex; align-items: baseline; gap: 12px; margin-left: 56px; }
   .nmore .more { flex: none; }
   .fail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--accent-text); }
-  .n { font-size: 15px; font-weight: 700; }
+  .n { font-size: 16px; font-weight: 700; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .line strong { color: var(--text); font-weight: 600; }
-  .small { font-size: 11px; }
+  .small { font-size: 12px; }
   .more { padding: 0; border: 0; background: none; color: var(--info); font: 700 12px var(--sans); cursor: pointer; }
   .more:hover { color: #c3c6f5; }
   .recent { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
   .rmeta { display: flex; flex-direction: column; gap: 0; margin-right: auto; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .rmeta:disabled { cursor: default; }
   .rn { font-size: 13px; font-weight: 700; }
+  @media (max-width: 700px) {
+    .nbody, .nmore { margin-left: 0; }
+    .meta { flex: 1 1 65%; }
+    .n { overflow-wrap: anywhere; }
+  }
 </style>

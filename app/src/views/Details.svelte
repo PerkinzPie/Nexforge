@@ -101,6 +101,10 @@
       {#if addon}
         {#if busy === "Updating" || busy === "Installing"}
           <ProgressButton label="Update" {busy} pct={store.progress[addon.id]} onclick={() => {}} />
+        {:else if busy}
+          <span class="dim">{busy}…</span>
+        {:else if addon.disabled}
+          <button type="button" class="btn" onclick={() => store.setDisabled(addon, false)}>Enable</button>
         {:else if s?.kind === "available" && !addon.pinned}
           <button type="button" class="btn btn-primary" onclick={() => store.update(addon.id)}>Update to {s.release?.version}</button>
         {:else if addon.pinned}
@@ -110,7 +114,9 @@
         {/if}
         <RowMenu label="More actions for {addon.name}" items={addonMenu(addon)} />
       {:else if hit}
-        {#if hit.installed}
+        {#if !store.current}
+          <button type="button" class="btn" onclick={() => (store.view = "settings")}>Add game client</button>
+        {:else if hit.installed}
           <span class="ok"><Icon name="check" size={14} stroke={2.6} />Installed</span>
         {:else if busy}
           <ProgressButton label="Install" busy={busy} pct={store.progress[hit.spec]} onclick={() => {}} />
@@ -122,6 +128,24 @@
       {/if}
     </div>
   </header>
+
+  {#if addon && !addon.disabled && (s?.kind === "no_build" || (!s && addon.flavourMismatch) || noBuild)}
+    <div class="notice attn"><Icon name="warn" />This addon may not load in {flavour}. No compatible release is listed.</div>
+  {:else if addon && !addon.disabled && (s?.kind === "failed" || s?.kind === "unavailable")}
+    <div class="notice attn">
+      <Icon name="warn" /><span class="grow">{s.message ?? "Couldn’t check for updates."}</span>
+      {#if s.kind === "unavailable"}
+        <button type="button" class="btn btn-sm" onclick={() => (store.view = "settings")}>Settings</button>
+      {:else}
+        <button type="button" class="btn btn-sm" disabled={store.checking} onclick={() => store.refresh()}>Retry</button>
+      {/if}
+    </div>
+  {:else if addon && !addon.managed && !addon.disabled}
+    <div class="notice">
+      <Icon name="link" /><span class="grow">Link this addon to a source to check for updates.</span>
+      <button type="button" class="btn btn-sm" onclick={() => (store.dialog = { kind: "install", adopt: addon })}>Identify source</button>
+    </div>
+  {/if}
 
   {#if error}
     <div class="notice err"><Icon name="warn" size={16} /><span>{error}</span></div>
@@ -152,15 +176,13 @@
           <h2 class="h2">About</h2>
           {#each ["92%", "86%", "60%"] as w}<span class="skel" style:width={w} style:height="12px"></span>{/each}
         </section>
-      {:else if info?.about.length || hit?.summary || !target.source}
+      {:else if info?.about.length || hit?.summary}
         <section class="block">
           <h2 class="h2">About</h2>
           {#if info?.about.length}
             {#each info.about as p}<p>{p}</p>{/each}
           {:else if hit?.summary}
             <p>{hit.summary}</p>
-          {:else if !target.source}
-            <p class="dim">Source unknown. Identify its source to get updates.</p>
           {/if}
         </section>
       {/if}
@@ -225,34 +247,41 @@
 
 <style>
   .back { align-self: flex-start; margin: -8px 0 -8px -10px; gap: 4px; }
-  .head { display: flex; align-items: center; gap: 16px; }
+  .head { padding-bottom: 22px; border-bottom: 1px solid var(--divider); display: flex; align-items: center; gap: 16px; }
   .who { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-right: auto; }
   .tl { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .who .h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .h1 { overflow-wrap: anywhere; font-size: 26px; }
   .by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
   .by .dim { display: inline-flex; align-items: center; gap: 5px; }
   /* Fixed minimum: Update → progress → Installed never re-wraps the title. */
-  .acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 0 auto; min-width: 200px; }
+  .acts { max-width: 45%; flex-wrap: wrap; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 0 auto; min-width: 0; }
   .shots { display: flex; gap: 10px; margin: 0; padding: 0 0 6px; list-style: none; overflow-x: auto; }
   .shot { display: block; flex: 0 0 auto; width: 224px; height: 126px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); overflow: hidden; cursor: zoom-in; }
   .shot:hover { border-color: var(--text-3); }
   .h2 .n { font-weight: 600; margin-left: 4px; }
   .art { display: flex; padding: 0; border: 0; background: none; border-radius: 8px; cursor: zoom-in; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 20px; align-items: start; }
-  .main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .main { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
   .block { display: flex; flex-direction: column; gap: 8px; }
   .block p { margin: 0; max-width: 72ch; line-height: 1.45; color: var(--text-soft); }
-  .rel { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--divider); }
+  .rel { display: flex; flex-direction: column; gap: 6px; padding: 15px 18px; border-bottom: 1px solid var(--divider); }
   .rel:last-child { border-bottom: 0; }
   .rl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .rv { font-weight: 700; font-variant-numeric: tabular-nums; }
-  .fl { display: flex; gap: 4px; margin-left: auto; }
+  .fl { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
   .tag.on { color: var(--text); background: var(--raised-hover); }
   .small { font-size: 11px; }
   .side { display: flex; flex-direction: column; gap: 8px; }
   .side .btn { justify-content: flex-start; }
   .facts { margin: 0; padding: 4px 0; }
-  .fact { display: flex; flex-direction: column; gap: 0; padding: 6px 14px; }
-  dt { font-size: 11px; color: var(--text-2); }
+  .fact { display: flex; flex-direction: column; gap: 0; padding: 9px 16px; }
+  dt { font-size: 12px; color: var(--text-2); }
   dd { margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  @media (max-width: 680px) {
+    .head { flex-wrap: wrap; gap: 12px; }
+    .who { flex: 1 1 65%; }
+    .who .h1 { font-size: 22px; }
+    .acts { max-width: 100%; }
+    .cols { grid-template-columns: 100%; }
+  }
 </style>

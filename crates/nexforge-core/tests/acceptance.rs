@@ -289,6 +289,7 @@ fn github_entry(id: &str, name: &str, repo: &str, folder: &str) -> nexforge_core
         installed_at: None,
         folders: vec![folder.into()],
         pinned: false,
+        disabled: false,
         skipped_version: String::new(),
         channel: nexforge_core::Channel::Stable,
         author: None,

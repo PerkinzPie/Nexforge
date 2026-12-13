@@ -82,12 +82,17 @@ export function count(n: number | null | undefined): string {
 
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
-/** Flavour tile colour and letter (sidebar, Settings). */
-export function flavourTile(flavour: string): { bg: string; letter: string } {
+export type FlavourTile = { bg: string; letter: string; fg?: string; ring?: string; round?: boolean };
+
+/** Flavour tile colour and letter (sidebar, Settings), shown when the
+ *  client's own icon cannot be read. Retail's takes the colours of the
+ *  Retail game icon: gold on slate blue in a bronze ring. */
+export function flavourTile(flavour: string): FlavourTile {
   switch (flavour) {
     case "forever": return { bg: "var(--nx-coral)", letter: "F" };
     case "classic-era": return { bg: "var(--nx-plum)", letter: "E" };
     case "anniversary": return { bg: "#4a5078", letter: "A" };
-    default: return { bg: "var(--raised-hover)", letter: "R" };
+    case "retail": return { bg: "#38445a", fg: "#dcb237", ring: "#977c40", round: true, letter: "R" };
+    default: return { bg: "var(--raised-hover)", letter: "?" };
   }
 }

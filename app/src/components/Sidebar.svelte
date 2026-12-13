@@ -1,69 +1,107 @@
 <script lang="ts">
-  // The icon rail: logo, the three main views, Settings at the foot, and the
-  // version. Labels show as tooltips; counts as badges.
+  import portal from "../assets/dark-portal.png";
   import Logo from "./Logo.svelte";
-  import { mergeProps } from "bits-ui";
   import Icon from "./Icon.svelte";
-  import Tip from "./Tip.svelte";
+  import ClientSwitcher from "./ClientSwitcher.svelte";
   import { api } from "../lib/api";
-  import { store, type View } from "../lib/store.svelte";
+  import { store } from "../lib/store.svelte";
 
-  const nav: { view: View; label: string; icon: "installed" | "updates" | "browse" }[] = [
-    { view: "installed", label: "Installed", icon: "installed" },
-    { view: "updates", label: "Updates", icon: "updates" },
-    { view: "browse", label: "Browse", icon: "browse" },
-  ];
-
+  const nav = [
+    { view: "installed", label: "Installed" },
+    { view: "updates", label: "Updates" },
+    { view: "browse", label: "Browse" },
+  ] as const;
   const updates = $derived(store.updates.length);
-  const on = (v: View) => store.view === v && !store.detail;
 </script>
 
 <nav aria-label="Main">
-  <button type="button" class="logo" aria-label="Nexforge: Installed" onclick={() => (store.view = "installed")}><Logo width={36} /></button>
+  <button type="button" class="logo" aria-label="Nexforge home" onclick={() => (store.view = "installed")}>
+    <Logo />
+  </button>
+  <ClientSwitcher />
 
-  {#each nav as n (n.view)}
-    <Tip text={n.label} side="right">
-      {#snippet children({ props })}
-        <button {...mergeProps(props, { onclick: () => (store.view = n.view) })} type="button" class="item" class:on={on(n.view)}
-          aria-current={on(n.view) ? "page" : undefined} aria-label={n.view === "updates" && updates ? `Updates, ${updates} available` : n.label}>
-          <Icon name={n.icon} size={20} />
-          {#if n.view === "updates" && updates}<span class="badge">{updates}</span>{/if}
-        </button>
-      {/snippet}
-    </Tip>
-  {/each}
+  <div class="links">
+    {#each nav as n (n.view)}
+      <button type="button" class="item" aria-current={store.view === n.view ? "page" : undefined}
+        onclick={() => (store.view = n.view)}>
+        <Icon name={n.view} size={19} />{n.label}
+        {#if n.view === "updates" && updates}<span class="badge">{updates}</span>{/if}
+      </button>
+    {/each}
+    <button type="button" class="item url" aria-label="Install from URL" title="Install from URL" disabled={!store.current} onclick={() => (store.dialog = { kind: "install" })}>
+      <Icon name="link" size={18} /><span>Install from URL</span>
+    </button>
+  </div>
 
+  <div class="art" aria-hidden="true"><img src={portal} alt="" draggable="false" /></div>
   <div class="foot">
     {#if store.newVersion}
-      <Tip text="Nexforge {store.newVersion.version} is available" side="right">
-        {#snippet children({ props })}
-          <button {...mergeProps(props, { onclick: () => api.openUrl(store.newVersion!.url).catch((err) => store.say("err", err.message)) })}
-            type="button" class="item new" aria-label="Nexforge {store.newVersion!.version} is available">
-            <Icon name="download" size={20} />
-          </button>
-        {/snippet}
-      </Tip>
+      <button type="button" class="item new" onclick={() => api.openUrl(store.newVersion!.url).catch((err) => store.say("err", err.message))}>
+        <Icon name="download" size={18} />Get v{store.newVersion.version}
+      </button>
     {/if}
-    <Tip text="Settings" side="right">
-      {#snippet children({ props })}
-        <button {...mergeProps(props, { onclick: () => (store.view = "settings") })} type="button" class="item" class:on={on("settings")}
-          aria-current={on("settings") ? "page" : undefined} aria-label="Settings">
-          <Icon name="settings" size={20} />
-        </button>
-      {/snippet}
-    </Tip>
-    <span class="ver" title="Nexforge {store.snap?.settings.version ?? ''}">{store.snap?.settings.version ?? ""}</span>
+    <button type="button" class="item settings" aria-label="Settings" title="Settings" aria-current={store.view === "settings" ? "page" : undefined} onclick={() => (store.view = "settings")}>
+      <Icon name="settings" size={19} /><span>Settings</span>
+      <span class="ver">v{store.snap?.settings.version}</span>
+    </button>
+    {#if store.preview}<small title="Run pnpm tauri dev to manage your game files">Preview · Sample data</small>{/if}
   </div>
 </nav>
 
 <style>
-  nav { flex: 0 0 64px; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0 12px; background: var(--rail); border-right: 1px solid var(--divider); }
-  .logo { display: flex; padding: 4px; margin-bottom: 12px; border: 0; border-radius: var(--r-sm); background: none; cursor: pointer; }
-  .item { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 40px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-3); cursor: pointer; }
-  .item:hover { background: var(--surface); color: var(--text); }
-  .item.on { background: var(--accent-tint); color: var(--accent-text); box-shadow: inset 0 0 0 1px #552f39; }
+  nav { width: 226px; flex: none; height: 100%; display: flex; flex-direction: column; padding: 0 16px; background: var(--rail); border-right: 1px solid var(--divider); overflow: auto; }
+  button { border: 0; background: none; color: var(--text); cursor: pointer; }
+  .logo { display: flex; align-items: center; justify-content: center; padding: 18px 0 20px; }
+  .links, .foot { display: grid; gap: 5px; }
+  .links { margin-top: 26px; }
+  .item { display: flex; gap: 13px; align-items: center; padding: 0 14px; height: 43px; font-size: 14px; font-weight: 600; color: var(--text-2); border-radius: 8px; }
+  .item:hover { color: var(--text); background: var(--surface); }
+  .item[aria-current] { color: var(--accent-text); background: var(--accent-tint); font-weight: 700; }
   .item.new { color: var(--good); }
-  .badge { position: absolute; top: 3px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent-fill); color: var(--bg); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
-  .foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-  .ver { font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .url { margin-top: 9px; font-size: 13px; }
+  .badge, .ver { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .badge { padding: 2px 7px; background: var(--accent-fill); border-radius: 6px; color: var(--ink); font-weight: 800; }
+  .ver, small { color: var(--text-3); font-size: 11px; font-weight: 500; }
+  small { margin: 0 14px; }
+  .art { flex: 1; min-height: 0; margin: 0 -16px; display: flex; align-items: end; overflow: hidden; pointer-events: none; }
+  .art img { width: 100%; max-height: 100%; object-fit: cover; opacity: .82; mask-image: linear-gradient(transparent, #000 21%, #000 79%, transparent); }
+  .foot { margin: 0 -16px; border-top: 1px solid var(--divider); padding: 12px 16px 19px; }
+  @media (max-width: 1100px) {
+    nav { width: 198px; padding: 0 12px; }
+    .logo { --brand-size: 22px; }
+    .art { margin: 0 -12px; }
+    .foot { margin: 0 -12px; padding-inline: 12px; }
+  }
+  @media (max-width: 850px) {
+    nav { width: 100%; height: auto; padding: 10px 12px 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 4px; border-bottom: 1px solid var(--divider); }
+    .logo { grid-area: 1/1; padding: 0; justify-content: start; --brand-size: 19px; }
+    .foot { display: contents; }
+    .art, .ver { display: none; }
+    small { grid-area: 1/2; margin: 0 8px; }
+    nav :global(.switch) { grid-area: 1/3; width: 165px; }
+    .links { display: flex; grid-area: 2/1/3/-1; gap: 4px; margin: 0; padding-right: 104px; }
+    .item { height: 34px; font-size: 12px; gap: 6px; padding: 0 9px; }
+    .item :global(svg) { width: 16px; }
+    .url { margin: 0; }
+    .foot .item { grid-area: 2/3; justify-self: end; }
+    .foot .new { grid-area: 3/1/4/-1; }
+    .badge { padding: 1px 5px; }
+  }
+  @media (max-width: 620px) {
+    .links { padding-right: 36px; }
+    .url span, .settings span { display: none; }
+    small { grid-area: 1/1; align-self: end; margin: 0 0 0 38px; font-size: 9px; white-space: nowrap; pointer-events: none; }
+    nav:has(small) .logo { padding-bottom: 10px; }
+    .badge { margin: 0; }
+    .links .item:not(.url) :global(svg) { display: none; }
+    .links .item { padding: 0 6px; }
+    .url { margin-left: auto; }
+  }
+  @media (max-width: 380px) {
+    .logo { --brand-size: 16px; }
+    small { margin-left: 26px; }
+    nav :global(.switch) { width: 150px; }
+    .item { gap: 3px; }
+    nav { padding-inline: 6px; }
+  }
 </style>

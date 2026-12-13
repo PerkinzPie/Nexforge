@@ -5,7 +5,7 @@
 
 # Nexforge
 
-An addon manager for World of Warcraft: **WoW Forever**, **Classic Era** and **Anniversary**. It installs and updates addons from GitHub releases, WoWInterface and CurseForge.
+An addon manager for World of Warcraft: **Retail**, **WoW Forever**, **Classic Era** and **Anniversary**. It installs and updates addons from GitHub releases, WoWInterface and CurseForge.
 
 ## Features
 
@@ -15,7 +15,8 @@ An addon manager for World of Warcraft: **WoW Forever**, **Classic Era** and **A
 - Update one addon or all of them, with release notes.
 - Roll back any addon to an earlier version.
 - Pin an addon to its current version, or skip a release.
-- Manage Forever, Classic Era and Anniversary installs side by side.
+- Disable an addon without removing it, for example while you try another that does the same job, and enable it again later.
+- Manage Retail, Forever, Classic Era and Anniversary installs side by side.
 
 ## Privacy and safety
 

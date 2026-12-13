@@ -17,7 +17,9 @@ pub const API: &str = "https://api.mmoui.com/v3/game/WOW";
 // ---- flavour labels: the one place WoWInterface's names map to `Flavour` ----
 
 /// Map a `UICompatibility[].version` to a flavour. 1.60 is Forever; 1.13–1.15
-/// are Classic Era builds; 2.5 is TBC/Anniversary; 12.x is Retail.
+/// are Classic Era builds; 2.5 is TBC/Anniversary; 6.x and up are Retail
+/// (older Retail patches included: authors often leave the list behind). 3.x–5.x
+/// are the Wrath, Cata and Mists Classic clients, which are not supported.
 pub fn map_compat(version: &str) -> Option<Flavour> {
     let mut it = version.trim().split('.').map(|p| p.parse::<u32>().ok());
     let major = it.next().flatten()?;
@@ -26,7 +28,7 @@ pub fn map_compat(version: &str) -> Option<Flavour> {
         (1, 60..=69) => Some(Flavour::Forever),
         (1, 13..=15) => Some(Flavour::ClassicEra),
         (2, 5) => Some(Flavour::Anniversary),
-        (12, _) => Some(Flavour::Retail),
+        (6.., _) => Some(Flavour::Retail),
         _ => None,
     }
 }
@@ -67,8 +69,10 @@ fn images(v: &Value, k: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// `(flavours, said_anything)` from a filelist entry.
-fn compat(v: &Value) -> (Vec<Flavour>, bool) {
+/// The flavours a filelist entry lists: empty when it lists none, `None`
+/// when it lists only game versions Nexforge does not manage (Wrath, Cata,
+/// Mists Classic): not for any client here, rather than unknown.
+fn compat(v: &Value) -> Option<Vec<Flavour>> {
     let list = v
         .get("UICompatibility")
         .and_then(Value::as_array)
@@ -81,13 +85,10 @@ fn compat(v: &Value) -> (Vec<Flavour>, bool) {
         .collect();
     out.sort();
     out.dedup();
-    // Only game versions Nexforge does not manage (Wrath, Cata, older
-    // Retail): that is "not for this client", not "unknown". Retail stands
-    // for all of them.
     if out.is_empty() && !list.is_empty() {
-        out.push(Flavour::Retail);
+        return None;
     }
-    (out, !list.is_empty())
+    Some(out)
 }
 
 /// A filelist entry as a catalogue entry.
@@ -98,7 +99,7 @@ fn entry(e: &Value) -> Option<CatalogueEntry> {
         name: s(e, "UIName")?,
         authors: s(e, "UIAuthorName").into_iter().collect(),
         summary: None,
-        flavours: compat(e).0,
+        flavours: compat(e)?,
         downloads: n(e, "UIDownloadTotal"),
         downloads_monthly: n(e, "UIDownloadMonthly"),
         updated_at: date_ms(e, "UIDate"),
@@ -237,11 +238,16 @@ impl Source for WowInterface {
         let d = self.details(source_id).await?;
         // filedetails has no compatibility list; the (cached) filelist does.
         let flavours = match self.filelist().await {
-            Ok(list) => list
+            Ok(list) => match list
                 .iter()
                 .find(|e| s(e, "UID").as_deref() == Some(source_id))
-                .map(|e| compat(e).0)
-                .unwrap_or_default(),
+                .map(compat)
+            {
+                // Built only for clients Nexforge does not manage.
+                Some(None) => return Ok(vec![]),
+                Some(Some(f)) => f,
+                None => vec![],
+            },
             Err(_) => vec![],
         };
         let Some(url) = s(&d, "UIDownload") else {
@@ -293,7 +299,9 @@ impl Source for WowInterface {
                 );
                 continue;
             };
-            let (flavours, _) = compat(e);
+            let Some(flavours) = compat(e) else {
+                continue;
+            };
             if !flavours.is_empty() && !flavours.contains(&flavour) {
                 continue;
             }
@@ -328,7 +336,9 @@ mod tests {
         assert_eq!(map_compat("1.15.7"), Some(Flavour::ClassicEra));
         assert_eq!(map_compat("2.5.4"), Some(Flavour::Anniversary));
         assert_eq!(map_compat("12.1.0"), Some(Flavour::Retail));
+        assert_eq!(map_compat("11.2.7"), Some(Flavour::Retail));
         assert_eq!(map_compat("4.4.2"), None);
+        assert_eq!(map_compat("5.5.1"), None);
         assert_eq!(map_compat("1.12.1"), None);
     }
 }

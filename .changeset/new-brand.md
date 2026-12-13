@@ -2,4 +2,4 @@
 default: patch
 ---
 
-New Nexforge icon and colours.
+Nexforge has a coral hammer icon, new colours and lettering, and a view of the Dark Portal in the sidebar.

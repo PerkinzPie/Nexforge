@@ -27,7 +27,7 @@ struct Cli {
     /// Work on this Interface\AddOns folder instead of a configured installation.
     #[arg(long, global = true, value_name = "DIR")]
     addons_dir: Option<PathBuf>,
-    /// Game flavour for --addons-dir (forever, classic-era, anniversary). Detected if omitted.
+    /// Game flavour for --addons-dir (retail, forever, classic-era, anniversary). Detected if omitted.
     #[arg(long, global = true)]
     flavour: Option<Flavour>,
     /// Read and write this addons.toml instead of the one next to the addons.
@@ -93,6 +93,14 @@ enum Cmd {
         id: String,
     },
     Unpin {
+        id: String,
+    },
+    /// Turn an addon off without removing it: its folders move to Interface/AddOns-Disabled.
+    Disable {
+        id: String,
+    },
+    /// Turn a disabled addon back on.
+    Enable {
         id: String,
     },
     /// Skip a version (default: the newest available).
@@ -525,6 +533,7 @@ fn status_text(s: &Status, flavour: Flavour) -> (String, String) {
         Status::Skipped(r) => (r.version.clone(), "Skipped".into()),
         Status::NoFlavourBuild => ("".into(), format!("No {} build", flavour.short_label())),
         Status::NotManaged => ("".into(), "Identify source".into()),
+        Status::Disabled => ("".into(), "Disabled".into()),
         Status::SourceUnavailable(s) => ("".into(), format!("{} is off or needs a key", s.label())),
         Status::Failed(e) => ("".into(), format!("Failed: {e}")),
     }
@@ -538,6 +547,8 @@ fn changes_addons(cmd: &Cmd) -> bool {
         | Cmd::Remove { .. }
         | Cmd::Pin { .. }
         | Cmd::Unpin { .. }
+        | Cmd::Disable { .. }
+        | Cmd::Enable { .. }
         | Cmd::Skip { .. }
         | Cmd::Rollback { .. } => true,
         _ => false,
@@ -607,13 +618,14 @@ async fn dispatch(cmd: &Cmd, ctx: Ctx) -> Result<()> {
             }
             for a in &s.addons {
                 println!(
-                    "{:<30} {:<34} {:<14} {:<36} {}{}",
+                    "{:<30} {:<34} {:<14} {:<36} {}{}{}",
                     a.id,
                     a.name,
                     a.installed_version,
                     a.source
                         .map(|s| format!("{}:{}", s, a.source_id))
                         .unwrap_or_else(|| "-".into()),
+                    if a.disabled { "disabled " } else { "" },
                     if a.pinned { "pinned " } else { "" },
                     if a.skipped_version.is_empty() {
                         String::new()
@@ -748,6 +760,29 @@ async fn dispatch(cmd: &Cmd, ctx: Ctx) -> Result<()> {
                 e.folders.join(", "),
                 e.id
             );
+        }
+        Cmd::Disable { id } | Cmd::Enable { id } => {
+            let off = matches!(cmd, Cmd::Disable { .. });
+            let mut s = ctx.load_state()?;
+            let mut t = nexforge_core::install::Target {
+                installation: &ctx.inst,
+                state: &mut s,
+                state_path: &ctx.state_path,
+            };
+            let engine = ctx.mgr.engine();
+            let e = if off {
+                engine.disable(&mut t, id)?
+            } else {
+                engine.enable(&mut t, id)?
+            };
+            if off {
+                println!(
+                    "{} is disabled. `nexforge enable {}` turns it back on.",
+                    e.name, e.id
+                );
+            } else {
+                println!("{} is enabled.", e.name);
+            }
         }
         Cmd::Pin { id } | Cmd::Unpin { id } => {
             let pin = matches!(cmd, Cmd::Pin { .. });

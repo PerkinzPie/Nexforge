@@ -63,6 +63,8 @@ pub struct AddonDto {
     /// When this version was installed; None for addons adopted as found.
     pub installed_at: Option<DateTime<Utc>>,
     pub pinned: bool,
+    /// Turned off for now; its folders are out of AddOns.
+    pub disabled: bool,
     pub skipped_version: String,
     pub flavour_mismatch: bool,
     pub managed: bool,
@@ -92,6 +94,7 @@ impl From<&AddonEntry> for AddonDto {
             version: a.installed_version.clone(),
             installed_at: a.installed_at,
             pinned: a.pinned,
+            disabled: a.disabled,
             skipped_version: a.skipped_version.clone(),
             flavour_mismatch: a.flavour_mismatch,
             managed: a.is_managed(),
@@ -281,7 +284,7 @@ impl From<&Release> for ReleaseDto {
 #[serde(rename_all = "camelCase")]
 pub struct StatusDto {
     pub id: String,
-    /// up_to_date | available | pinned | skipped | no_build | not_managed | unavailable | failed
+    /// up_to_date | available | pinned | skipped | no_build | not_managed | disabled | unavailable | failed
     pub kind: String,
     pub release: Option<ReleaseDto>,
     pub message: Option<String>,
@@ -296,6 +299,7 @@ impl StatusDto {
             Status::Skipped(r) => ("skipped", Some(r.into()), None),
             Status::NoFlavourBuild => ("no_build", None, None),
             Status::NotManaged => ("not_managed", None, None),
+            Status::Disabled => ("disabled", None, None),
             Status::SourceUnavailable(src) => (
                 "unavailable",
                 None,

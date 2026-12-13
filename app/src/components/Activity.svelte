@@ -13,7 +13,7 @@
       <span class="t">{j.title}</span>
       <span class="p">{pct == null ? `${label}…` : pct >= 100 ? "Unpacking…" : `${pct}%`}</span>
     </div>
-    <span class="bar wide" class:indeterminate={pct == null || pct >= 100}><span style:width="{pct ?? 30}%"></span></span>
+    <span class="bar wide" class:indeterminate={pct == null || pct >= 100}><span style:width="{pct == null ? 100 : Math.max(4, pct)}%"></span></span>
   </div>
 {/each}
 
